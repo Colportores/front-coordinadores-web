@@ -7,7 +7,7 @@ import type { FocusEvent as EventoFoco, KeyboardEvent as EventoTeclado, ReactNod
 import type { CampaniaElegible, ResultadoCampanias, ResumenCoordinador } from "@/datos/shell/contrato";
 import { cn } from "@/lib/utils";
 import { guardarCampaniaElegida } from "@/shell/campania-elegida";
-import { textoDeFechas, textoDelBoton } from "@/shell/campanias-texto";
+import { ciudadesVisibles, textoCiudadesMas, textoDeCiudades, textoDeFechas, textoDelBoton } from "@/shell/campanias-texto";
 import { estaEsperando, esperarYSalir, hayQueEsperar } from "@/shell/trabajo-pendiente";
 
 /**
@@ -163,7 +163,7 @@ export function SelectorDeCampania({
     const aplicar = () => {
       aplicada = true;
       guardarCampaniaElegida(campania.id);
-      setVista({ id: campania.id, region: campania.ciudades.join(" · "), campania: campania.nombre });
+      setVista({ id: campania.id, region: textoDeCiudades(campania.ciudades), campania: campania.nombre });
       setAviso({ texto: textoCampaniaCambiada(campania.nombre) });
       cerrar(true);
       // La pestaña abierta se vuelve a pedir al servidor, que ahora lee la campaña elegida.
@@ -263,7 +263,10 @@ export function SelectorDeCampania({
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className="text-[13.5px] font-semibold text-tinta wrap-anywhere">{c.nombre}</span>
-          {c.ciudades.length > 0 ? <span className="text-chico text-tinta-2 wrap-anywhere">{c.ciudades.join(" · ")}</span> : null}
+          {c.ciudades.length > 0 ? <span className="text-chico text-tinta-2 wrap-anywhere">{ciudadesVisibles(c.ciudades).visibles.join(" · ")}</span> : null}
+          {ciudadesVisibles(c.ciudades).resto > 0 ? (
+            <span className="text-chico text-tinta-suave">{textoCiudadesMas(ciudadesVisibles(c.ciudades).resto)}</span>
+          ) : null}
           <span className="font-mono text-mini text-tinta-suave">{textoDeFechas(c)}</span>
         </span>
       </div>

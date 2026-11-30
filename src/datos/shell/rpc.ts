@@ -2,6 +2,7 @@ import type { CampaniaElegible, FuenteDatosShell, ResumenCoordinador } from "@/d
 import type { ClienteRpc } from "@/datos/supabase/cliente";
 import { cadena, cadenaONula, filas, nombreVisible } from "@/datos/supabase/respuesta";
 import { llamarRpcPorPaginas } from "@/datos/supabase/paginas";
+import { textoDeCiudades } from "@/shell/campanias-texto";
 
 /**
  * Fuente del shell contra las RPC de Supabase (ADR-013): `mi_perfil()` (nombre y apellido; las iniciales las arma el
@@ -29,7 +30,7 @@ export function inicialesDe(nombre: string, apellido: string): string {
 /** Lo que muestra el botón del topbar para una campaña: las ciudades y el nombre. */
 export function resumenDeCampania(campania: CampaniaElegible | undefined): Pick<ResumenCoordinador, "region" | "campania" | "campaniaId"> {
   if (!campania) return { region: "", campania: "Sin campaña", campaniaId: null };
-  return { region: campania.ciudades.join(" · "), campania: campania.nombre, campaniaId: campania.id };
+  return { region: textoDeCiudades(campania.ciudades), campania: campania.nombre, campaniaId: campania.id };
 }
 
 /**
