@@ -1,4 +1,5 @@
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
+import { type Bbox, leerBbox, unirBbox } from "@/features/equipo/zonas/mapa-base/limites";
 import { sinBarrasFinales } from "@/lib/texto";
 
 /**
@@ -17,6 +18,11 @@ export interface PaqueteDeMapa {
   nombre: string;
   /** URL absoluta de cada archivo `.pmtiles` (uno, o varios si la ciudad no entró en 50 MB). */
   partes: string[];
+  /**
+   * El rectángulo que cubre el paquete (el `bbox` del catálogo, unido al de cada parte), o `null` si el catálogo no lo trae o
+   * no es válido: un `bbox` malo no descarta el paquete, solo deja al mapa sin límites de cámara.
+   */
+  bbox: Bbox | null;
 }
 
 export interface CatalogoDeMapas {
@@ -103,6 +109,7 @@ function leerPaquete(crudo: unknown, urlCatalogo: string): { id: string; nivel: 
   if (typeof crudo.version !== "string" || crudo.version.trim() === "") return null;
   if (!Array.isArray(crudo.partes) || crudo.partes.length === 0) return null;
   const partes: string[] = [];
+  let bbox = leerBbox(crudo.bbox);
   for (const parte of crudo.partes) {
     if (!esObjeto(parte)) return null;
     if (!Number.isInteger(parte.tamano_bytes) || (parte.tamano_bytes as number) <= 0) return null;
@@ -111,9 +118,10 @@ function leerPaquete(crudo: unknown, urlCatalogo: string): { id: string; nivel: 
     const url = resolver(parte.archivo, urlCatalogo);
     if (url === null) return null;
     partes.push(url);
+    bbox = unirBbox(bbox, leerBbox(parte.bbox));
   }
   const nombre = typeof crudo.nombre === "string" ? crudo.nombre.trim() : "";
-  return { id: crudo.id, nivel: crudo.nivel, paquete: { ambitoId, nombre, partes } };
+  return { id: crudo.id, nivel: crudo.nivel, paquete: { ambitoId, nombre, partes, bbox } };
 }
 
 export function paqueteDeCiudad(catalogo: CatalogoDeMapas, catalogoId: string): PaqueteDeMapa | null {
