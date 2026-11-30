@@ -48,6 +48,20 @@
 
   /* Radios */
   --radius: 6px;
+
+  /* Logo de la marca (manual de marca v1.0, §4): versión «claro». Los valores son los del manual y no se tocan. */
+  --logo-nombre: #002856; /* el nombre; 14,6:1 sobre blanco */
+  --logo-pin: #a98330; /* pin lleno y cinta, oro oscuro; 3,5:1 sobre blanco (gráfico) */
+  --logo-papel: #ffffff; /* el papel del libro, dentro del pin */
+}
+
+/* Versión «oscuro» del logo: bajo un ancestro .dark (el único mecanismo de tema del panel) y sobre las superficies que son oscuras
+   siempre (la columna de marca del acceso): `.logo-sobre-oscuro` en el propio logo. Nombre 16,7:1 y pin 9,0:1 sobre #0E1A2B. */
+.dark,
+.logo-sobre-oscuro {
+  --logo-nombre: #fafaf7;
+  --logo-pin: #e0b43c;
+  --logo-papel: #0e1a2b;
 }
 
 @theme inline {
@@ -75,6 +89,9 @@
   --color-alerta-fondo: var(--alerta-fondo);
   --color-peligro: var(--peligro);
   --color-peligro-fondo: var(--peligro-fondo);
+  --color-logo-nombre: var(--logo-nombre);
+  --color-logo-pin: var(--logo-pin);
+  --color-logo-papel: var(--logo-papel);
 
   /* Alias que usan los componentes de shadcn/ui, mapeados a los tokens */
   --color-background: var(--fondo);
