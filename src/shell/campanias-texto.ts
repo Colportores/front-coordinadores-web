@@ -28,3 +28,22 @@ export function textoDeFechas(campania: CampaniaElegible): string {
 export function textoDelBoton(region: string, campania: string): string {
   return region === "" ? campania : `${region} · ${campania}`;
 }
+
+/** Cuántas ciudades de una campaña se nombran en el botón del topbar y en la lista; el resto se resume en «+N ciudades más». */
+export const MAX_CIUDADES_VISIBLES = 3;
+
+/** «+1 ciudad más», «+147 ciudades más». */
+export function textoCiudadesMas(cantidad: number): string {
+  return `+${cantidad} ${cantidad === 1 ? "ciudad más" : "ciudades más"}`;
+}
+
+/** Las primeras ciudades (hasta `MAX_CIUDADES_VISIBLES`) y cuántas quedan sin nombrar (0 si entran todas). */
+export function ciudadesVisibles(ciudades: readonly string[]): { visibles: string[]; resto: number } {
+  return { visibles: ciudades.slice(0, MAX_CIUDADES_VISIBLES), resto: Math.max(0, ciudades.length - MAX_CIUDADES_VISIBLES) };
+}
+
+/** Las ciudades de una campaña en una línea: «A · B · C · +N ciudades más»; vacío si no tiene. */
+export function textoDeCiudades(ciudades: readonly string[]): string {
+  const { visibles, resto } = ciudadesVisibles(ciudades);
+  return resto > 0 ? [...visibles, textoCiudadesMas(resto)].join(" · ") : visibles.join(" · ");
+}
