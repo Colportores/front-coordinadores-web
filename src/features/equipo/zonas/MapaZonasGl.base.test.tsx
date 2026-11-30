@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATOS_ZONAS_SIMULADO } from "@/datos/equipo/zonas/simulado";
-import { ESPERA_DEL_MAPA_MS, MapaZonasGl } from "@/features/equipo/zonas/MapaZonasGl";
+import { vertices } from "@/datos/equipo/zonas/geometria";
+import { ESPERA_DEL_MAPA_MS, MapaZonasGl, ZOOM_MINIMO } from "@/features/equipo/zonas/MapaZonasGl";
 import { ESPERA_MAXIMA_MS } from "@/features/equipo/zonas/mapa-base/useMapaBase";
 import type { DibujoEnMapa, PropsMapaZonas } from "@/features/equipo/zonas/tipos";
 
@@ -153,6 +154,73 @@ describe("mapa de fondo con Supabase", () => {
     expect(screen.getByTestId("atribucion")).toHaveAttribute("data-atribucion", ATRIBUCION.html);
     expect(ATRIBUCION.html).toContain("OpenStreetMap");
     expect(document.querySelector("[data-aviso-del-mapa]")).toBeNull();
+  });
+
+  describe("límites de la cámara (zoom mínimo y maxBounds)", () => {
+    type Limites = [number, number, number, number];
+    const SIN_LIMITES: Limites = [0, 0, 0, 0];
+    const mapa = () => doble.mapa as { minZoom?: number; maxBounds?: Limites; initialViewState: { zoom: number } };
+    const PAQUETE = { ...CATALOGO.paquetes[0], bbox: [-56.3, -34.95, -56.0, -34.75] };
+
+    it("con el bbox del paquete, el mapa no se aleja de ZOOM_MINIMO ni sale del rectángulo (con margen) de la ciudad", async () => {
+      bucket({ catalogo: { ...CATALOGO, paquetes: [PAQUETE] } });
+      montar({ zonas: [], ciudad: { ...CIUDAD, centro: { lon: -56.15, lat: -34.85 }, zoom: 13.4 } });
+      await screen.findByTestId("mapa-gl");
+
+      expect(mapa().minZoom).toBe(ZOOM_MINIMO);
+      const [oeste, sur, este, norte] = mapa().maxBounds ?? SIN_LIMITES;
+      expect(oeste).toBeLessThan(-56.3);
+      expect(sur).toBeLessThan(-34.95);
+      expect(este).toBeGreaterThan(-56.0);
+      expect(norte).toBeGreaterThan(-34.75);
+      // El margen es acotado: no se abre el área vacía.
+      expect(oeste).toBeGreaterThan(-56.5);
+      expect(mapa().initialViewState.zoom).toBe(13.4);
+    });
+
+    it("el zoom inicial respeta el mínimo", async () => {
+      bucket({ catalogo: { ...CATALOGO, paquetes: [PAQUETE] } });
+      montar({ ciudad: { ...CIUDAD, zoom: 8 } });
+      await screen.findByTestId("mapa-gl");
+      expect(mapa().initialViewState.zoom).toBe(ZOOM_MINIMO);
+    });
+
+    it("una zona que asoma del bbox del paquete queda adentro de los límites", async () => {
+      bucket({ catalogo: { ...CATALOGO, paquetes: [{ ...PAQUETE, bbox: [-56.3, -34.95, -56.29, -34.94] }] } });
+      montar();
+      await screen.findByTestId("mapa-gl");
+      const [oeste, sur, este, norte] = mapa().maxBounds ?? SIN_LIMITES;
+      expect(CIUDAD.zonas.length).toBeGreaterThan(0);
+      for (const zona of CIUDAD.zonas) {
+        for (const v of vertices(zona.poligonoGeojson)) {
+          expect(v.lon).toBeGreaterThanOrEqual(oeste);
+          expect(v.lon).toBeLessThanOrEqual(este);
+          expect(v.lat).toBeGreaterThanOrEqual(sur);
+          expect(v.lat).toBeLessThanOrEqual(norte);
+        }
+      }
+    });
+
+    it.each([
+      ["el catálogo no trae bbox", CATALOGO],
+      ["el bbox es inválido", { ...CATALOGO, paquetes: [{ ...PAQUETE, bbox: [1, 2] }] }],
+      ["la ciudad no tiene paquete", { ...CATALOGO, paquetes: [] }],
+    ])("si %s, el mapa queda sin límites y sigue andando", async (_caso, catalogo) => {
+      bucket({ catalogo });
+      montar({ ciudad: { ...CIUDAD, zoom: 8 } });
+      await screen.findByTestId("mapa-gl");
+      expect(mapa().minZoom).toBeUndefined();
+      expect(mapa().maxBounds).toBeUndefined();
+      expect(mapa().initialViewState.zoom).toBe(8);
+    });
+
+    it("sin Supabase (sitio de prueba) tampoco hay límites", () => {
+      vi.unstubAllEnvs();
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+      montar();
+      expect(mapa().minZoom).toBeUndefined();
+      expect(mapa().maxBounds).toBeUndefined();
+    });
   });
 
   it("trae el catálogo y el estilo una sola vez aunque se cambie de ciudad", async () => {
