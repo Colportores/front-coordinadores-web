@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } fro
 import type { ResultadoCierre } from "@/auth/acceso";
 import type { RespuestaDeInicio } from "@/auth/acciones";
 import { rutaDeAcceso, type MotivoDeAcceso } from "@/auth/guarda";
+import { LogoMarca } from "@/components/marca/LogoMarca";
 import { TEXTOS_DE_ACCESO as T, textoSinAcceso } from "@/features/acceso/textos";
 import { guardarUltimoCorreo, leerUltimoCorreo, olvidarUltimoCorreo } from "@/features/acceso/ultimo-correo";
 import { contrasenaCorta, normalizarCorreo, problemaDeCorreo } from "@/features/acceso/validacion";
@@ -352,12 +353,8 @@ export function PantallaDeAcceso({ motivo, siguiente, correoSinAcceso = null, in
   return (
     <main className="grid min-h-screen bg-fondo lg:grid-cols-[420px_minmax(0,1fr)]">
       <div className="hidden flex-col justify-between bg-marca p-10 text-superficie lg:flex">
-        <div className="flex items-center gap-[11px]">
-          <div aria-hidden className="grid size-8 place-items-center rounded-pastilla bg-superficie font-serif text-chico font-semibold text-marca">
-            UU
-          </div>
-          <span className="font-serif text-titulo font-semibold">Colportaje</span>
-        </div>
+        {/* Columna azul (`bg-marca`) en cualquier tema: el logo va siempre en su versión para fondo oscuro. */}
+        <LogoMarca sobre="oscuro" alto={40} />
         <div className="flex flex-col gap-2.5">
           <span className="font-mono text-etiqueta tracking-[.2em] text-marca-clara">PANEL DE COORDINADORES</span>
           <span className="font-serif text-[28px] leading-tight font-semibold text-pretty">Tu campaña, ciudad por ciudad.</span>
@@ -367,6 +364,8 @@ export function PantallaDeAcceso({ motivo, siguiente, correoSinAcceso = null, in
 
       <div className="flex items-center justify-center p-6 sm:p-10">
         <div className="flex w-full max-w-[380px] flex-col gap-[22px]">
+          {/* Donde la columna de marca no entra (menos de `lg`) el logo pasa arriba del formulario, en la versión del tema. */}
+          <LogoMarca alto={32} className="lg:hidden" />
           <h1 ref={titulo} tabIndex={-1} className="font-serif text-[28px] font-semibold outline-none">
             {sinAcceso ? T.tituloSinAcceso : T.tituloFormulario}
           </h1>
