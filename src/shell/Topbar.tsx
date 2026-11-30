@@ -4,13 +4,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 import type { ResultadoCierre } from "@/auth/acceso";
+import { LogoMarca } from "@/components/marca/LogoMarca";
 import type { ResultadoCampanias, ResumenCoordinador } from "@/datos/shell/contrato";
 import { fuenteShellSimulada } from "@/datos/shell/simulado";
 import { estadoDePestana, ETIQUETA_ESTADO } from "@/dev/estado-hu";
 import { CLASES_ESTADO } from "@/dev/estilos";
 import { useModoDev } from "@/dev/ProveedorModoDev";
 import { cn } from "@/lib/utils";
-import type { DefinicionPestana } from "@/shell/pestanas";
+import { RUTA_INICIAL, type DefinicionPestana } from "@/shell/pestanas";
 import { MenuDeCuenta } from "@/shell/MenuDeCuenta";
 import { SelectorDeCampania } from "@/shell/SelectorDeCampania";
 import {
@@ -87,13 +88,16 @@ export function Topbar({
     <header className="relative z-20 flex items-center justify-between border-b border-borde bg-superficie px-[22px]">
       <div className="flex items-center gap-6">
         <div className="flex items-center gap-[11px]">
-          <div
-            aria-hidden
-            className="grid size-8 place-items-center rounded-pastilla bg-marca font-serif text-chico font-semibold text-superficie"
+          {/* Logo de la marca (manual v1.0): 24 px de alto, el mínimo; la zona de respeto (1x ≈ 11 px) la dan el gap y el padding del encabezado.
+              Lleva a Inicio como un enlace de la barra (con envíos pendientes espera igual que las pestañas). */}
+          <Link
+            href={RUTA_INICIAL}
+            onClick={(evento) => void alElegirPestana(evento, RUTA_INICIAL)}
+            aria-label="Colportores, ir al Inicio"
+            className="rounded-control focus-visible:ring-2 focus-visible:ring-acento focus-visible:ring-offset-2 focus-visible:outline-none"
           >
-            UU
-          </div>
-          <span className="font-serif text-titulo font-semibold">Colportaje</span>
+            <LogoMarca decorativo />
+          </Link>
           <span className="rounded-pastilla bg-marca-clara px-[9px] py-[3px] text-etiqueta font-bold tracking-[.12em] text-marca-media">
             COORDINADOR
           </span>
