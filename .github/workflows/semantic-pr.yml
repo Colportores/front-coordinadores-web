@@ -44,6 +44,10 @@ jobs:
             chore
           # El alcance es libre (panel, acceso, cuentas…), pero el asunto no puede arrancar con mayúscula ni quedar vacío.
           requireScope: false
+          # El repo mergea con squash y `squash_merge_commit_title=COMMIT_OR_PR_TITLE`: con un PR de UN solo commit, GitHub usa el
+          # mensaje de ese commit y NO el título. Ese commit también tiene que ser Conventional Commits, o release-please lo
+          # ignoraría sin avisar (igual que el móvil; exigir además que coincida con el título queda a criterio).
+          validateSingleCommit: true
           subjectPattern: ^(?![A-ZÁÉÍÓÚÑ]).+$
           subjectPatternError: |
             El asunto del título «{subject}» no puede empezar con mayúscula (ejemplo: «feat(panel): agregar el buscador de ciudades»).

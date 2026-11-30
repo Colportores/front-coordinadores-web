@@ -31,7 +31,11 @@ const [modo, ruta] = process.argv.slice(2);
 
 if (modo === "entorno") {
   const problemas = problemasDelEntorno(process.env);
-  if (ruta && existsSync(ruta)) problemas.push(...problemasDelArchivoDeVercel(leerArchivoEnv(readFileSync(ruta, "utf8")), process.env));
+  if (ruta) {
+    // Tras un `vercel pull` exitoso el archivo existe: si falta, no se puede comprobar lo que trae Vercel y no se sigue a ciegas.
+    if (!existsSync(ruta)) problemas.push(`no existe ${ruta}: sin él no se puede comprobar lo que trae el proyecto de Vercel (¿falló \`vercel pull\`?)`);
+    else problemas.push(...problemasDelArchivoDeVercel(leerArchivoEnv(readFileSync(ruta, "utf8")), process.env));
+  }
   if (problemas.length > 0) fallar("entorno", problemas);
   console.log("verificar-build-produccion: el entorno del build de producción está bien.");
 } else if (modo === "salida") {

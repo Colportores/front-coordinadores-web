@@ -40,7 +40,7 @@ function versionDeLaAplicacion(): string | undefined {
     return undefined;
   }
 }
-const commitDelBuild = process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA;
+const commitDelBuild = process.env.NEXT_PUBLIC_APP_COMMIT ?? process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA;
 const entornoDeVersion: Record<string, string> = {
   ...(versionDeLaAplicacion() ? { NEXT_PUBLIC_APP_VERSION: versionDeLaAplicacion() as string } : {}),
   ...(commitDelBuild ? { NEXT_PUBLIC_APP_COMMIT: commitDelBuild } : {}),

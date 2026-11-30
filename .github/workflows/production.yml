@@ -106,7 +106,7 @@ jobs:
           falla() { echo "::error title=Production::$1"; fallas=$((fallas + 1)); }
           donde="Settings → Environments → production"
           if [ -n "$TAG" ]; then
-            printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || falla "el tag «$TAG» no tiene el formato vX.Y.Z (ejemplo: v0.1.0)."
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || falla "el tag «$TAG» no tiene el formato vX.Y.Z (ejemplo: v0.1.0)."
           elif [ "$DRY_RUN" != true ]; then
             falla "falta el tag del release a desplegar (input tag, ejemplo: v0.1.0). Sin tag solo se puede correr con dry_run."
           fi
@@ -143,7 +143,7 @@ jobs:
         id: version
         run: |
           version=$(node -p "require('./package.json').version")
-          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error title=Production::la versión de package.json («$version») no es X.Y.Z."; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error title=Production::la versión de package.json («$version») no es X.Y.Z."; exit 1; }
           if [ -n "$TAG" ]; then
             [ "v${version}" = "$TAG" ] || { echo "::error title=Production::el tag $TAG no coincide con la versión de package.json en ese commit (v${version}): el release no está completo."; exit 1; }
             git fetch --no-tags origin production
@@ -179,7 +179,7 @@ jobs:
         run: node scripts/verificar-build-produccion.mjs entorno .vercel/.env.production.local
 
       # `vercel build` corre `npm run build` (next build) con estas variables: se incrustan en el build. NEXT_PUBLIC_APP_VERSION y
-      # NEXT_PUBLIC_APP_COMMIT los pone next.config.ts (package.json y GITHUB_SHA).
+      # NEXT_PUBLIC_APP_COMMIT los pone next.config.ts (package.json) y este paso (commit del checkout).
       - name: Build de producción
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -188,6 +188,8 @@ jobs:
           PANEL_EXIGIR_SUPABASE: "1"
           NEXT_PUBLIC_MODO_DEV: "0"
           PANEL_DATOS_SIMULADOS: "0"
+          # El commit del checkout (el del tag), no el de la corrida: en un redespliegue de un tag viejo son distintos.
+          NEXT_PUBLIC_APP_COMMIT: ${{ steps.version.outputs.commit }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Revisar el build (nada del proyecto de desarrollo)

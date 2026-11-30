@@ -35,6 +35,8 @@ feature/*  ──squash──▶  develop  ──merge commit──▶  producti
 Los PR se mergean con **squash**, así que **el título del PR es el commit que cuenta**. `semantic-pr.yml` lo valida en cada PR.
 Formato: `tipo(alcance opcional): asunto en minúsculas`, con el cuerpo en español.
 
+**PR de un solo commit:** el repo usa `squash_merge_commit_title=COMMIT_OR_PR_TITLE`, así que con un único commit GitHub hace el squash con el mensaje de ese commit y no con el título. Por eso `semantic-pr.yml` también valida ese commit (`validateSingleCommit`): tiene que ser Conventional Commits y, para evitar sorpresas, conviene que lleve el mismo tipo que el título.
+
 | Título / commit | Versión (0.x, hoy) | Versión (desde 1.0) | En el changelog |
 |---|---|---|---|
 | `feat(panel): agregar el buscador de ciudades` | menor (0.1.0 → 0.2.0) | menor | **Novedades** |
