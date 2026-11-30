@@ -9,11 +9,14 @@ Actions, por **environment**. No hay valores secretos en el repo (es público): 
   environment `staging`. Pages no necesita nada (datos simulados). El artefacto `panel-supabase-dev` toma
   `SUPABASE_URL` y `SUPABASE_ANON_KEY` del environment `staging` o, si no las define, de las variables del repo (hoy
   apuntan al proyecto dev). Si no hay ninguna, el job avisa qué cargar y se salta el build, sin romper el resto.
-- **Production** (`production.yml`, push a `production`): usa el environment `production`. Si falta una variable o un
-  secreto el workflow **falla con un mensaje que dice cuál falta y dónde cargarla**. Nunca cae a las variables de dev:
-  lee sus propios nombres `PRODUCTION_SUPABASE_*`, que no existen a nivel repositorio (las `SUPABASE_URL` /
-  `SUPABASE_ANON_KEY` del repo son las del proyecto dev, y `vars.*` mezcla environment y repo, así que con los mismos
-  nombres un olvido en el environment compilaría el panel con la clave de dev).
+- **Production** (`production.yml`, desde el 30/11 lo llama `release.yml` al crear un release, o se corre a mano desde `production`;
+  ya no corre por push): usa el environment `production`. Si falta una variable o un secreto el workflow **falla con un mensaje
+  que dice cuál falta y dónde cargarla**. Nunca cae a las variables de dev: lee sus propios nombres `PRODUCTION_SUPABASE_*`, que no
+  existen a nivel repositorio (las `SUPABASE_URL` / `SUPABASE_ANON_KEY` del repo son las del proyecto dev, y `vars.*` mezcla
+  environment y repo, así que con los mismos nombres un olvido en el environment compilaría el panel con la clave de dev).
+  La tabla por workflow, con quién carga cada cosa, está en [`releases.md`](releases.md) sección 10.
+- **Release** (`release.yml`): usa el `GITHUB_TOKEN`; el secreto de repositorio opcional `RELEASE_PLEASE_TOKEN` lo reemplaza si el
+  repo no permite que Actions cree PR.
 - Ningún paso lee secretos en un PR ni en un fork: solo disparan por push a `staging` / `production` o a mano, y el
   evento `pull_request` de esos archivos no tiene jobs.
 
@@ -35,6 +38,7 @@ Un environment pisa a las variables del repo (Settings → Secrets and variables
 | `VERCEL_PROJECT_ID` | variable | production | `projectId` del proyecto de Vercel | production: sí | `prj_xxxxxxxxxxxx` |
 | `VERCEL_TOKEN` | secreto | production | Token de Vercel con acceso al proyecto | production: sí | (secreto) |
 | `PRODUCTION_DOMAIN` | variable | production | Dominio al que se asigna el deploy (`vercel alias set`), solo el host sin `https://`; tiene que estar agregado al proyecto en Vercel → Settings → Domains | no (queda la URL de Vercel) | `panel.ejemplo.org` |
+| `RELEASE_PLEASE_TOKEN` | secreto | repositorio | PAT o token de GitHub App con el que `release.yml` crea el Release PR; solo hace falta si Settings → Actions no permite que Actions cree PR. Si no existe se usa el `GITHUB_TOKEN` | no | (secreto) |
 | `CLOUDFLARE_API_TOKEN` | secreto | staging, production | Token de API de Cloudflare con el mínimo de permisos. Guía en `docs/ci-cloudflare.md` (`deploy-cloudflare.yml` es solo manual desde el 11/11; staging despliega con Vercel) | solo si se corre a mano el despliegue a Cloudflare | (secreto) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | staging, production | Id de la cuenta de Cloudflare | ídem | `0123456789abcdef0123456789abcdef` |
 | `CLOUDFLARE_PROJECT_NAME` | variable | staging, production | Nombre del Worker o del proyecto de Pages | ídem | `panel-coordinadores-staging` |
