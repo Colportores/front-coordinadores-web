@@ -1,0 +1,63 @@
+name: Release
+
+# Versionado automático con release-please (docs/releases.md). Corre en cada push a la rama `production`:
+#
+#   1. Lee los commits de `production` desde el último release (Conventional Commits) y mantiene abierto un «Release PR»
+#      (`chore(production): release X.Y.Z`) con el CHANGELOG.md y el bump de `version` en package.json y package-lock.json.
+#      Ese PR es la compuerta: un humano lo revisa y lo mergea cuando quiere salir a producción.
+#   2. Cuando se mergea el Release PR, el mismo push crea el tag `vX.Y.Z` y el GitHub Release (notas autogeneradas desde los
+#      commits) y, SOLO ahí, llama a production.yml para desplegar ese tag a Vercel (con las aprobaciones del environment
+#      `production`) y dejar la URL y el commit en las notas del Release.
+#
+# Mergear `develop` → `production` NO despliega nada: solo actualiza el Release PR. Se despliega mergeando el Release PR.
+#
+# El token: por defecto el GITHUB_TOKEN. Hace falta que el repo permita «Allow GitHub Actions to create and approve pull
+# requests» (Settings → Actions → General). Si no se puede, un secreto de repositorio RELEASE_PLEASE_TOKEN (PAT de una cuenta
+# con permiso de escritura, o token de una GitHub App) lo reemplaza sin tocar nada más. Ver docs/releases.md.
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    name: release-please (Release PR y tag)
+    if: github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: production
+
+  # Solo si este push creó un release: despliega ese tag. Un release creado con el GITHUB_TOKEN no dispara `on: release`,
+  # por eso se llama directo. production.yml valida el tag, pide la aprobación del environment y hace build, deploy y
+  # prueba de humo.
+  desplegar:
+    name: Desplegar el release a producción
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/production.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
