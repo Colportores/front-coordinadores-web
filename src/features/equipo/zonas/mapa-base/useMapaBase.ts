@@ -3,6 +3,7 @@
 import type { StyleSpecification } from "maplibre-gl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { Bbox } from "@/features/equipo/zonas/mapa-base/limites";
 import { configPublicaSupabase } from "@/datos/supabase/config-publica";
 import {
   type CatalogoDeMapas,
@@ -19,14 +20,14 @@ export const ESPERA_MAXIMA_MS = 15_000;
  * Qué se le puede poner de fondo al mapa:
  * - `simple`: no hay Supabase (sitio de prueba, datos simulados): fondo liso con las calles de los datos simulados.
  * - `cargando`: se está pidiendo el catálogo y el estilo.
- * - `listo`: el estilo del bucket con los tiles de la ciudad.
+ * - `listo`: el estilo del bucket con los tiles de la ciudad y el rectángulo que cubren (`null` si el catálogo no lo trae).
  * - `sin-paquete`: el bucket responde pero todavía no publicó el mapa de esta ciudad.
  * - `falla`: el catálogo, el estilo o su forma no se pudieron leer.
  */
 export type MapaBase =
   | { fase: "simple" }
   | { fase: "cargando" }
-  | { fase: "listo"; estilo: StyleSpecification }
+  | { fase: "listo"; estilo: StyleSpecification; bbox: Bbox | null }
   | { fase: "sin-paquete" }
   | { fase: "falla" };
 
@@ -88,7 +89,7 @@ export function useMapaBase(catalogoId: string): { base: MapaBase; reintentar():
           if (memoria.estilo === pedido) memoria.estilo = undefined;
           throw error;
         });
-        return { fase: "listo", estilo: estiloConPaquete(estilo, paquete) };
+        return { fase: "listo", estilo: estiloConPaquete(estilo, paquete), bbox: paquete.bbox };
       } catch {
         // Un fallo no se guarda: «Reintentar» vuelve a pedirlo.
         if (memoria.catalogo === catalogo) memoria.catalogo = undefined;

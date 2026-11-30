@@ -23,6 +23,7 @@ import { CAPA_DE_GRUPOS, CapaDeCasas } from "@/features/equipo/zonas/casas/CapaD
 import { useCasasEnMapa } from "@/features/equipo/zonas/casas/useCasasEnMapa";
 import { AvisoDelMapaBase, type AvisoBase } from "@/features/equipo/zonas/mapa-base/AvisoDelMapaBase";
 import { FUENTE_DE_TILES } from "@/features/equipo/zonas/mapa-base/catalogo";
+import { bboxDePuntos, limitesDelMapa, unirBbox, ZOOM_MINIMO, zoomInicial } from "@/features/equipo/zonas/mapa-base/limites";
 import { olvidarArchivosPmtiles, registrarPmtiles } from "@/features/equipo/zonas/mapa-base/pmtiles";
 import { useMapaBase } from "@/features/equipo/zonas/mapa-base/useMapaBase";
 import type { PropsMapaZonas } from "@/features/equipo/zonas/tipos";
@@ -38,6 +39,7 @@ registrarPmtiles();
  * (desde z16) se leen con holgura, agrandando las teselas de z15.
  */
 export const ZOOM_MAXIMO = ZOOM.maximo;
+export { ZOOM_MINIMO };
 
 /** Cuánto se espera a que el mapa termine de cargar antes de avisar que algo lo está frenando (el worker, la red). */
 export const ESPERA_DEL_MAPA_MS = 20_000;
@@ -227,6 +229,17 @@ export function MapaZonasGl({
     [colores],
   );
 
+  // Con el paquete de la ciudad, la cámara no sale de su rectángulo (más un margen) ni se aleja más de `ZOOM_MINIMO`: fuera hay
+  // teselas que no existen. El rectángulo incluye las zonas y el centro, que pueden asomar del paquete: nunca quedan fuera de
+  // la vista. Sin paquete o sin `bbox` (catálogo viejo, bucket caído, sitio de prueba) el mapa queda sin límites.
+  const bboxDelPaquete = base.fase === "listo" ? base.bbox : null;
+  const centroDeLaCiudad = ciudad.centro;
+  const limites = useMemo(() => {
+    if (bboxDelPaquete === null) return undefined;
+    const propios = bboxDePuntos([centroDeLaCiudad, ...zonas.flatMap((z) => vertices(z.poligonoGeojson))]);
+    return limitesDelMapa(unirBbox(bboxDelPaquete, propios));
+  }, [bboxDelPaquete, centroDeLaCiudad, zonas]);
+
   // Cada capa recibe el mismo objeto mientras sus datos no cambian: MapLibre no recalcula lo que no se movió.
   const calles = ciudad.calles;
   const callesGeojson = useMemo(() => coleccion((calles ?? []).map((c) => linea(c.trazo))), [calles]);
@@ -346,8 +359,14 @@ export function MapaZonasGl({
   const mapa = (
     <Map
       key={claveDelMapa}
-      initialViewState={{ longitude: ciudad.centro.lon, latitude: ciudad.centro.lat, zoom: ciudad.zoom }}
+      initialViewState={{
+        longitude: ciudad.centro.lon,
+        latitude: ciudad.centro.lat,
+        zoom: limites ? zoomInicial(ciudad.zoom) : ciudad.zoom,
+      }}
       mapStyle={base.fase === "listo" ? base.estilo : estilo}
+      minZoom={limites ? ZOOM_MINIMO : undefined}
+      maxBounds={limites}
       maxZoom={ZOOM_MAXIMO}
       style={{ width: "100%", height: "100%" }}
       attributionControl={false}

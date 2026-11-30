@@ -63,8 +63,36 @@ describe("leerCatalogo", () => {
     const leido = leerCatalogo(catalogo(), URL_CATALOGO);
     expect(leido.estiloUrl).toBe(`${BUCKET}/estilo/colportores.json`);
     expect(leido.paquetes).toEqual([
-      { ambitoId: MONTEVIDEO, nombre: "Montevideo", partes: [`${BUCKET}/paquetes/ciudad/montevideo.581c30124839.pmtiles`] },
+      { ambitoId: MONTEVIDEO, nombre: "Montevideo", partes: [`${BUCKET}/paquetes/ciudad/montevideo.581c30124839.pmtiles`], bbox: null },
     ]);
+  });
+
+  describe("bbox del paquete (límites de la cámara)", () => {
+    const bboxDe = (sobre: Record<string, unknown>) => leerCatalogo(catalogo([paquete(sobre)]), URL_CATALOGO).paquetes[0]?.bbox;
+
+    it("lee el bbox del paquete", () => {
+      expect(bboxDe({ bbox: [-56.3, -34.95, -56.0, -34.75] })).toEqual([-56.3, -34.95, -56.0, -34.75]);
+    });
+
+    it("lo une con el de cada parte (un paquete partido en varias)", () => {
+      expect(
+        bboxDe({
+          bbox: [-56.3, -34.95, -56.1, -34.75],
+          partes: [
+            parte("a.pmtiles", { bbox: [-56.3, -34.95, -56.2, -34.75] }),
+            parte("b.pmtiles", { bbox: [-56.2, -34.95, -56.0, -34.75] }),
+          ],
+        }),
+      ).toEqual([-56.3, -34.95, -56.0, -34.75]);
+    });
+
+    it("sin bbox, o con uno inválido, el paquete se conserva y queda sin bbox (el mapa sin límites)", () => {
+      const malos = [undefined, null, "x", [], [1, 2, 3], [1, 2, 3, "4"], [-56, -34, -57, -33], [-56, -34, -55, -35], [-200, -34, -55, -33], [-56, -34, -55, 91]];
+      for (const malo of malos) {
+        expect(bboxDe({ bbox: malo })).toBeNull();
+        expect(paqueteDeCiudad(leerCatalogo(catalogo([paquete({ bbox: malo })]), URL_CATALOGO), MONTEVIDEO)).not.toBeNull();
+      }
+    });
   });
 
   it("un paquete mal armado se saltea sin dejar sin mapa a los demás", () => {
@@ -186,7 +214,7 @@ describe("paqueteDeCiudad", () => {
 });
 
 describe("estiloConPaquete", () => {
-  const unaParte = { ambitoId: MONTEVIDEO, nombre: "Montevideo", partes: [`${BUCKET}/paquetes/ciudad/mvd.pmtiles`] };
+  const unaParte = { ambitoId: MONTEVIDEO, nombre: "Montevideo", partes: [`${BUCKET}/paquetes/ciudad/mvd.pmtiles`], bbox: null };
 
   it("completa la URL de la fuente de tiles con el archivo de la ciudad y respeta el resto del estilo", () => {
     const estilo = estiloConPaquete(ESTILO, unaParte);
