@@ -80,7 +80,8 @@ describe("BarraDeCiudades · 150 ciudades", () => {
 
     expect(screen.getByRole("searchbox", { name: ETIQUETA_BUSCAR_CIUDAD })).toBeInTheDocument();
     expect(screen.getByText("150 ciudades")).toBeInTheDocument();
-    expect(screen.getByTestId("botones-de-ciudades")).toHaveClass("max-h-[132px]", "overflow-y-auto");
+    expect(screen.getByTestId("botones-de-ciudades")).toHaveClass("max-h-[108px]", "overflow-y-auto", "snap-y", "snap-mandatory");
+    expect(botonesDeCiudad().every((b) => b.classList.contains("snap-start"))).toBe(true);
     expect(botonesDeCiudad()).toHaveLength(150);
   });
 

@@ -42,7 +42,7 @@ interface Props {
 
 /**
  * «Ciudades de la campaña» (vista 24): un botón por ciudad. Con muchas ciudades suma un campo para buscar entre ellas (búsqueda
- * blanda) y la fila de botones queda en un alto fijo con scroll, para no empujar el mapa y la lista de zonas (#186).
+ * blanda) y la fila de botones queda en un alto fijo de dos filas con scroll que se detiene siempre al comienzo de una fila (sin filas cortadas a medias), para no empujar el mapa y la lista de zonas (#186).
  */
 export function BarraDeCiudades({ ciudades, ciudadId, deshabilitado, onElegir }: Props) {
   const [texto, setTexto] = useState("");
@@ -85,7 +85,7 @@ export function BarraDeCiudades({ ciudades, ciudadId, deshabilitado, onElegir }:
       <div
         ref={botones}
         data-testid="botones-de-ciudades"
-        className={cn("flex flex-wrap gap-2", conBuscador && "max-h-[132px] overflow-y-auto pr-1")}
+        className={cn("flex flex-wrap gap-2", conBuscador && "max-h-[108px] snap-y snap-mandatory overflow-y-auto pr-1")}
       >
         {visibles.map((c) => (
           <button
@@ -96,7 +96,7 @@ export function BarraDeCiudades({ ciudades, ciudadId, deshabilitado, onElegir }:
             disabled={deshabilitado}
             onClick={() => onElegir(c.id)}
             className={cn(
-              "flex max-w-full cursor-pointer flex-col items-start rounded-control border px-3.5 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-acento focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60",
+              "flex max-w-full cursor-pointer snap-start flex-col items-start rounded-control border px-3.5 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-acento focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60",
               c.id === ciudadId ? "border-marca bg-marca-clara text-marca" : "border-borde bg-superficie text-tinta-2 hover:bg-fondo",
             )}
           >
