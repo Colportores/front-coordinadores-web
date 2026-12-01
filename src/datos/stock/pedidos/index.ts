@@ -67,6 +67,11 @@ function accionesDeSesion(): AccionesPedidos {
       if (!acciones.editarLimite) throw new Error("La fuente no puede editar el límite.");
       return acciones.editarLimite(limite, campaniaId);
     },
+    decidirDiferencia: async (decision) => {
+      const acciones = await crear();
+      if (!acciones.decidirDiferencia) throw new Error("La fuente no puede decidir lo que no llegó.");
+      return acciones.decidirDiferencia(decision);
+    },
   };
 }
 
