@@ -2,12 +2,15 @@ import {
   LIMITE_DE_DEUDA_MAXIMO,
   type CantidadAutorizada,
   type DatosDePedidos,
+  type DecisionDeLaDiferencia,
   type DecisionDeSolicitud,
+  type DiferenciaResuelta,
   type PedidoDeColportor,
   type SolicitudResuelta,
   type TipoDeSolicitud,
   type TransferenciaDeStock,
 } from "@/datos/stock/pedidos/contrato";
+import { diferenciaDeRecepcion, type DiferenciaDeRecepcion } from "@/datos/stock/pedidos/diferencia";
 import { diasEntre, diaYMes } from "@/lib/dias";
 
 import {
@@ -119,6 +122,13 @@ export interface Linea {
   costo: number;
 }
 
+/** Lo que no llegó de un pedido recibido y en qué está: sin decidir, descontado de la deuda o esperando lo que falta (#227). */
+export interface DiferenciaDePedido extends DiferenciaDeRecepcion {
+  estado: "PENDIENTE" | DecisionDeLaDiferencia;
+  /** Instante ISO de la decisión; `null` mientras está sin decidir. */
+  decididaEn: string | null;
+}
+
 export interface Solicitud {
   /** Único entre pedidos y transferencias: `pedido:ID` / `transferencia:ID`. */
   clave: string;
@@ -139,6 +149,8 @@ export interface Solicitud {
   total: number;
   /** Se autorizó con menos de lo que pidió (alguna línea con `cantidad` menor que `pedida`). */
   reducido: boolean;
+  /** Solo en un pedido recibido al que le faltó algo (y la fuente lo sabe): lo que no llegó. */
+  diferencia: DiferenciaDePedido | null;
   /** Solo en un pedido. */
   pedido: PedidoDeColportor | null;
   /** Solo en una transferencia. */
@@ -185,6 +197,13 @@ export interface Mundo {
   todas: Solicitud[];
 }
 
+function diferenciaDe(p: PedidoDeColportor): DiferenciaDePedido | null {
+  const d = diferenciaDeRecepcion(p);
+  if (!d) return null;
+  const decision = p.decisionDeLaDiferencia;
+  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null };
+}
+
 export function construirMundo(datos: DatosDePedidos): Mundo {
   const ciudades: CiudadConSolicitudes[] = datos.ciudades.map((c) => {
     const departamento = c.departamento === null ? null : c.departamento.trim().replace(/\s+/g, " ");
@@ -228,6 +247,7 @@ export function construirMundo(datos: DatosDePedidos): Mundo {
       lineas,
       total: totalDe(lineas),
       reducido: hayReduccion(lineas),
+      diferencia: diferenciaDe(p),
       pedido: p,
       transferencia: null,
     });
@@ -251,6 +271,7 @@ export function construirMundo(datos: DatosDePedidos): Mundo {
       lineas,
       total: totalDe(lineas),
       reducido: false,
+      diferencia: null,
       pedido: null,
       transferencia: t,
     });
@@ -456,6 +477,16 @@ export function etiquetaDe(s: Solicitud, limite: number | null): Etiqueta {
   }
 }
 
+/**
+ * La marca de un pedido recibido al que le faltó algo (#227): «Faltan 2» mientras la coordinadora no decidió y «Esperando 2» si
+ * dejó esperar lo que falta. Descontado, ya no se marca: no queda nada por hacer.
+ */
+export function marcaDe(s: Solicitud): Etiqueta | null {
+  const d = s.diferencia;
+  if (!d || d.estado === "DESCONTADA") return null;
+  return d.estado === "EN_ESPERA" ? { texto: `Esperando ${d.unidadesFaltan}`, tono: "info" } : { texto: `Faltan ${d.unidadesFaltan}`, tono: "alerta" };
+}
+
 export interface Fila {
   clave: string;
   numero: string;
@@ -464,6 +495,8 @@ export interface Fila {
   monto: string;
   cuando: string;
   etiqueta: Etiqueta;
+  /** Lo que le falta decidir o esperar a un pedido recibido con diferencia; `null` en el resto. */
+  marca: Etiqueta | null;
 }
 
 function resumenDeLineas(s: Solicitud): string {
@@ -483,6 +516,7 @@ export function construirFilas(mundo: Mundo, solicitudes: Solicitud[]): Fila[] {
     monto: money(s.total),
     cuando: textoDeCuando(s.desde, mundo.ahora),
     etiqueta: etiquetaDe(s, mundo.limite),
+    marca: marcaDe(s),
   }));
 }
 
@@ -538,6 +572,21 @@ export interface FilaDeContexto {
   negrita: boolean;
 }
 
+/** Lo que no llegó de un pedido recibido, con lo que la coordinadora necesita para decidir (#227). */
+export interface DiferenciaDelDetalle {
+  estado: DiferenciaDePedido["estado"];
+  titulo: string;
+  resumen: string;
+  /** Una por producto al que le faltó algo. */
+  lineas: string[];
+  /** Qué pasa con cada botón mientras está sin decidir; lo que se decidió, después. */
+  nota: string;
+  /** Lo que dice el paso de confirmar «Descontar lo que no llegó» (cuánto baja la deuda, y que queda registrado). */
+  confirmacion: string;
+  nombreDescontar: string;
+  nombreEsperar: string;
+}
+
 export interface Detalle {
   clave: string;
   tipo: TipoDeSolicitud;
@@ -559,6 +608,8 @@ export interface Detalle {
   puedeReducir: boolean;
   /** `null` salvo cuando se está reduciendo. */
   reduccion: EstadoDeReduccion | null;
+  /** Solo en un pedido recibido al que le faltó algo. */
+  diferencia: DiferenciaDelDetalle | null;
   notaDeAccion: string;
   nota: string | null;
   /** Para el aria-label de los botones: «el pedido #231 de Emiliano Sosa». */
@@ -663,6 +714,33 @@ function notaDeEstado(s: Solicitud): string | null {
   }
 }
 
+const textoUnidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
+
+function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
+  const d = s.diferencia;
+  if (!d || !s.pedido) return null;
+  const nombre = primerNombre(s.colportor);
+  const deuda = monto(s.pedido.cuenta.deuda);
+  const fecha = d.decididaEn ? diaYMesDeInstante(d.decididaEn) : "";
+  const el = fecha === "" ? "" : ` el ${fecha}`;
+  const no = d.unidadesFaltan === 1 ? "No llegó" : "No llegaron";
+  const resumen = `${nombre} confirmó que le llegaron ${d.unidadesRecibidas} de las ${textoUnidades(d.unidadesAutorizadas)} que autorizaste. ${no} ${textoUnidades(d.unidadesFaltan)}, por ${money(d.monto)}.`;
+  let nota: string;
+  if (d.estado === "DESCONTADA") nota = `Descontaste ${money(d.monto)} de la deuda de ${nombre}${el}. Quedó en el registro.`;
+  else if (d.estado === "EN_ESPERA") nota = `Dejaste el pedido esperando lo que falta por llegar (${textoUnidades(d.unidadesFaltan)})${el}. La deuda de ${nombre} sigue como estaba.`;
+  else nota = `La deuda de ${nombre} no cambia sola: «Descontar lo que no llegó» la baja en ${money(d.monto)}; «Esperar» deja el pedido con lo que falta por llegar y la deuda como está.`;
+  return {
+    estado: d.estado,
+    titulo: "LO QUE NO LLEGÓ",
+    resumen,
+    lineas: d.lineas.map((l) => `${l.nombre}: llegaron ${l.recibida} de ${l.autorizada} · faltan ${l.faltan} · ${money(l.monto)}`),
+    nota,
+    confirmacion: `La deuda de ${nombre} baja de ${money(deuda)} a ${money(Math.max(0, deuda - d.monto))} y queda en el registro con tu nombre y la fecha. Después no se cambia.`,
+    nombreDescontar: `Descontar lo que no llegó del pedido ${s.numero} de ${s.colportor}`,
+    nombreEsperar: `Esperar lo que falta del pedido ${s.numero} de ${s.colportor}`,
+  };
+}
+
 /** Un pedido que todavía se puede autorizar con menos: está por autorizar y pidió algo. */
 export const sePuedeReducir = (s: Solicitud) => s.tipo === "pedido" && s.estado === "PEND" && s.lineas.some((l) => l.pedida > 0);
 
@@ -725,6 +803,7 @@ export function construirDetalle(mundo: Mundo, original: Solicitud, elegidas: Re
     puedeDecidir: pendiente,
     puedeReducir: sePuedeReducir(original),
     reduccion,
+    diferencia: detalleDeLaDiferencia(s),
     nota: [notaDeReduccion, notaDeEstadoDe].filter((x) => x !== null).join(" ") || null,
   };
 
@@ -952,6 +1031,31 @@ export function textoDeDecisionDiferida(s: Solicitud, accion: "autorizar" | "rec
 export function nombreDeDeshacer(s: Solicitud, accion: "autorizar" | "rechazar"): string {
   const que = s.tipo === "pedido" ? `del pedido ${s.numero}` : `de la transferencia ${s.numero}`;
   return `Deshacer · 8 s: ${accion === "autorizar" ? "autorización" : "rechazo"} ${que}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Lo que no llegó (#227)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Los datos después de que el servidor aceptó la decisión sobre lo que no llegó. Un pedido que ya tiene una decisión no se vuelve a
+ * tocar (no se cambia). «Descontar» baja la deuda de la colportora en todas las cuentas que la muestran, por lo que el servidor
+ * dice que descontó (la deuda no baja de cero); «esperar» no la mueve.
+ */
+export function aplicarDiferenciaDecidida(datos: DatosDePedidos, r: DiferenciaResuelta): DatosDePedidos {
+  const pedido = datos.pedidos.find((p) => p.id === r.pedidoId && p.estado === "RECIBIDO" && !p.decisionDeLaDiferencia);
+  if (!pedido) return datos;
+  const decidido: PedidoDeColportor[] = datos.pedidos.map((p) =>
+    p === pedido ? { ...p, decisionDeLaDiferencia: { decision: r.decision, decididaEn: r.decididaEn } } : p,
+  );
+  return { ...datos, pedidos: conDeudaDe(decidido, pedido.colportorId, -monto(r.montoDescontado)) };
+}
+
+/** El aviso de lo que se acaba de decidir: qué pasó y cómo queda. */
+export function textoDeDiferenciaDecidida(s: Solicitud, r: DiferenciaResuelta): string {
+  const nombre = primerNombre(s.colportor);
+  if (r.decision === "DESCONTADA") return `Descontaste ${money(monto(r.montoDescontado))} de la deuda de ${nombre} por lo que no llegó del pedido ${s.numero}. Quedó en el registro.`;
+  return `El pedido ${s.numero} de ${s.colportor} queda esperando lo que falta por llegar. La deuda de ${nombre} sigue como estaba.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
