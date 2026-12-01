@@ -16,7 +16,9 @@ Todo vive en `.github/workflows/`. En GitHub se ve en la pestaña **Actions** de
 | **Staging** | `staging.yml` | Solo a mano | Llama a Deploy Pages y al artefacto de demo con Supabase dev |
 | **Deploy Cloudflare (staging)** | `deploy-cloudflare.yml` | Solo a mano (sobre `develop` o `staging`); desde el 11/11 (#105) ya no corre por push | Publica el mismo sitio de prueba en **Cloudflare Pages** |
 | *(sin workflow)* **Vercel** | integración de Vercel con el repo (Git), no hay archivo en `.github/workflows/` | Push a las ramas que Vercel tenga habilitadas (ver sección 4) | Build y despliegue de staging con `next build` (con servidor), configurado en el panel de Vercel; deja el estado «Vercel» en el commit |
-| **Production** | `production.yml` | Push a `production` o a mano | Despliegue de producción (Vercel, ADR-015); hoy falla a propósito sin sus variables |
+| **Título del PR** | `semantic-pr.yml` | En cada PR (abierto, editado, actualizado) | Valida que el título sea Conventional Commits (el título es el commit del squash y de ahí sale la versión) |
+| **Release** | `release.yml` | Push a `production` | release-please: abre y mantiene el Release PR; al mergearlo crea el tag y el GitHub Release y llama a Production |
+| **Production** | `production.yml` | Lo llama Release con el tag nuevo, o a mano (`tag`, `dry_run`) desde `production`; **ya no corre por push** | Despliegue de producción por CLI de Vercel (ADR-015), con aprobación del environment, guardas, prueba de humo y registro en el Release. Hoy falla a propósito sin sus variables. Ver [`releases.md`](releases.md) |
 
 El trabajo de #147 son tres piezas: el **paso de SonarQube dentro de CI**, el workflow **Deploy Cloudflare (staging)**
 (hoy solo manual, ver sección 4) y las guías.

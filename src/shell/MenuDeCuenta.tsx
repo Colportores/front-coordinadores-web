@@ -5,6 +5,7 @@ import { DropdownMenu } from "radix-ui";
 
 import type { ResultadoCierre } from "@/auth/acceso";
 import { rutaDeAcceso } from "@/auth/guarda";
+import { textoDeVersion, versionDelPanel } from "@/config/version";
 import { cn } from "@/lib/utils";
 import { esperarYSalir } from "@/shell/trabajo-pendiente";
 
@@ -73,6 +74,7 @@ export function MenuDeCuenta({
   }
 
   const ocupado = estado === "cerrando";
+  const version = versionDelPanel();
   const aviso = estado === "cambios-sin-guardar" ? TEXTO_CAMBIOS_SIN_GUARDAR : estado === "sin-conexion" ? TEXTO_NO_SE_PUDO_CERRAR : null;
 
   return (
@@ -114,6 +116,13 @@ export function MenuDeCuenta({
             >
               {ocupado ? TEXTO_CERRANDO : "Cerrar sesión"}
             </DropdownMenu.Item>
+            {/* Qué versión corre (releases, docs/releases.md): la de package.json y el commit del build. Sin versión, no se muestra. */}
+            {version ? (
+              <>
+                <DropdownMenu.Separator className="my-1 h-px bg-borde" />
+                <DropdownMenu.Label className="px-2.5 py-1.5 text-chico text-tinta-suave">{textoDeVersion(version)}</DropdownMenu.Label>
+              </>
+            ) : null}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>

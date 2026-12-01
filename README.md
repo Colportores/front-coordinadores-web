@@ -147,7 +147,7 @@ Ramas `develop → staging → production`. Los compilados y publicaciones de de
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
 | `staging.yml` | solo a mano, desde `develop` o `staging` (ya no corre por push a `staging`: el único despliegue automático de staging es el de Vercel, por su integración con Git) | llama a `deploy-pages.yml` (sitio de prueba en Pages, datos simulados) y a `demo-supabase-dev.yml` (artefacto `panel-supabase-dev`, conectado al Supabase **dev**), los dos como `workflow_call` |
-| `production.yml` | push a `production` | `next build` con las variables del environment `production` y `PANEL_EXIGIR_SUPABASE=1`, y deploy a Vercel (ADR-015). Exige `APP_ENV=production`, rechaza la URL del proyecto dev y falla claro si falta algo: hoy no hay Supabase de producción (diciembre) |
+| `release.yml` + `production.yml` | push a `production` (release-please) y, al mergear el Release PR, el despliegue del tag nuevo | versionado automático desde los commits (SemVer), GitHub Release y despliegue a Vercel (ADR-015) con aprobación, guardas (`PANEL_EXIGIR_SUPABASE`, sin datos simulados, ref de producción) y prueba de humo. Mergear `develop` → `production` no despliega: se despliega mergeando el Release PR. Cómo cortar un release, rollback y hotfix: [docs/releases.md](docs/releases.md) |
 
 - Demo sin pasar por staging: `gh workflow run staging.yml --ref develop` (o `demo-supabase-dev.yml` / `deploy-pages.yml` por separado).
 - Variables del environment (`vars`): `SUPABASE_URL`, `SUPABASE_ANON_KEY` (en `staging`, si faltan, valen las del repo: proyecto dev), y en `production` además `APP_ENV`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. Secreto de `production`: `VERCEL_TOKEN`.
