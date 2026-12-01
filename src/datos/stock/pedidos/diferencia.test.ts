@@ -19,6 +19,13 @@ describe("diferenciaDeRecepcion (#227)", () => {
     });
   });
 
+  it("cuenta al centavo, como la base: un costo de $U 140,50 no se redondea a 141", () => {
+    const base = p210();
+    const d = diferenciaDeRecepcion({ ...base, lineas: [{ ...base.lineas[0], cantidad: 4, cantidadAutorizada: null, costoUnitario: 140.5, cantidadRecibida: 1 }] });
+    expect(d?.lineas[0].monto).toBe(421.5);
+    expect(d?.monto).toBe(421.5);
+  });
+
   it("sin diferencia: llegó todo, no está recibido o la fuente no trae lo recibido", () => {
     const base = p210();
     const lineas = (cantidadRecibida: number | null | undefined) => base.lineas.map((l) => ({ ...l, cantidadRecibida }));

@@ -16,8 +16,8 @@
  *   HU-STK-003; canvas 42A·03) o se rechaza. El límite se edita desde la vista (42A·02).
  * - Lo que no llegó (#227, decisión de Cristian del 30/11, «No llegó»): cuando la colportora confirma lo recibido y es menos que
  *   lo autorizado, el pedido RECIBIDO trae `cantidadRecibida` por línea y la coordinadora decide si DESCUENTA la diferencia de la
- *   deuda o ESPERA lo que falta (`decidirDiferencia`). La deuda no cambia sola. Hoy lo cumple la fuente simulada; las RPC y lo que
- *   baja en el pull están en backend-supabase#334 (todavía sin contrato).
+ *   deuda o ESPERA lo que falta (`decidirDiferencia`). La deuda no cambia sola. Lo cumplen la fuente simulada y la real (`pedidos_de_campania`,
+ *   `pedido_lineas` y `decidir_lo_que_no_llego`, backend-supabase#334, migración 0216; front-coordinadores-web#229).
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -92,7 +92,11 @@ export interface PedidoDeColportor {
   estado: EstadoDePedido;
   /** Cuándo lo envió el colportor (instante ISO). */
   enviadoEn: string;
-  /** Cuándo pasó al estado en que está (autorizado, despachado, recibido o rechazado); `null` mientras está por autorizar. */
+  /**
+   * Cuándo pasó al estado en que está (autorizado, despachado, recibido o rechazado); `null` mientras está por autorizar. En un
+   * pedido despachado o recibido, la fuente real trae la hora de la entrega (`despachado_en`, `recibido_en`: la que confirmó la
+   * colportora en su teléfono) y, si la base no la tiene (un pedido cargado ya recibido), la de la autorización.
+   */
   resueltoEn: string | null;
   /** Lo que escribió quien lo rechazó; solo en RECHAZADO. */
   motivoDeRechazo: string | null;
@@ -100,8 +104,11 @@ export interface PedidoDeColportor {
   cuenta: CuentaDelColportor;
   /** El stock actual de los productos que pide. */
   stock: StockDelProducto[];
-  /** Qué se decidió sobre lo que no llegó (#227); `null` o ausente = todavía no se decidió (o no hay diferencia). */
-  decisionDeLaDiferencia?: { decision: DecisionDeLaDiferencia; decididaEn: string } | null;
+  /**
+   * Qué se decidió sobre lo que no llegó (#227); `null` o ausente = todavía no se decidió (o no hay diferencia). `decididaEn` es
+   * `null` si la fuente no lo trae (la lista de la base no devuelve cuándo se decidió) y la vista no pone fecha.
+   */
+  decisionDeLaDiferencia?: { decision: DecisionDeLaDiferencia; decididaEn: string | null } | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {
@@ -224,7 +231,7 @@ export interface AccionesPedidos {
   /**
    * Decide qué pasa con lo que no llegó de un pedido recibido (#227): «descontar» baja la deuda por la diferencia y queda en el
    * registro de la base; «esperar» deja el pedido con lo pendiente de llegar. Una vez decidido no se cambia. Si la fuente no la
-   * trae (hoy ninguna RPC: backend-supabase#334), la vista deja los botones como acciones no disponibles.
+   * trae, la vista deja los botones como acciones no disponibles.
    */
   decidirDiferencia?(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>>;
 }

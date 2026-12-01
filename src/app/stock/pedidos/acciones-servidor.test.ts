@@ -20,6 +20,10 @@ function acciones() {
   return {
     decidir: vi.fn(async () => resuelta),
     editarLimite: vi.fn(async (limite: number | null) => ({ ok: true as const, valor: { limiteDeDeuda: limite } })),
+    decidirDiferencia: vi.fn(async ({ pedidoId }: { pedidoId: string }) => ({
+      ok: true as const,
+      valor: { pedidoId, decision: "DESCONTADA" as const, decididaEn: "2026-11-27T15:00:00Z", montoDescontado: 421.5 },
+    })),
   };
 }
 
@@ -110,5 +114,31 @@ describe("server actions de la vista 35 (#215)", () => {
   it("una fuente sin editarLimite avisa en vez de callarse", async () => {
     conectadas.valor = { decidir: vi.fn() };
     await expect(crearAccionesPedidos().editarLimite?.(1)).rejects.toThrow(/no puede editar el límite/);
+  });
+});
+
+describe("lo que no llegó (#229)", () => {
+  it("de lo que manda el navegador solo pasan el pedido y «descontar» o «esperar» (nunca un monto)", async () => {
+    const a = acciones();
+    conectadas.valor = a;
+
+    const resultado = await crearAccionesPedidos().decidirDiferencia?.({ pedidoId: PEDIDO, accion: "descontar", montoDescontado: 1, colportorId: "otro" } as never);
+
+    expect(resultado).toMatchObject({ ok: true, valor: { pedidoId: PEDIDO, montoDescontado: 421.5 } });
+    expect(a.decidirDiferencia).toHaveBeenCalledWith({ pedidoId: PEDIDO, accion: "descontar" });
+  });
+
+  it("una decisión nula o rara llega sin datos: la fuente la rechaza sin llamar a la base", async () => {
+    const a = acciones();
+    conectadas.valor = a;
+
+    await crearAccionesPedidos().decidirDiferencia?.(null as never);
+    expect(a.decidirDiferencia).toHaveBeenLastCalledWith({ pedidoId: undefined, accion: undefined });
+  });
+
+  it("sin Supabase tira, y una fuente que no sabe decidir lo que no llegó avisa en vez de callarse", async () => {
+    await expect(crearAccionesPedidos().decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).rejects.toThrow(/no está conectada/);
+    conectadas.valor = { decidir: vi.fn() };
+    await expect(crearAccionesPedidos().decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).rejects.toThrow(/no puede decidir lo que no llegó/);
   });
 });

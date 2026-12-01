@@ -50,8 +50,9 @@ export function diferenciaDeRecepcion(pedido: PedidoDeColportor): DiferenciaDeRe
     unidadesRecibidas += recibida;
     const faltan = autorizada - recibida;
     if (faltan > 0) {
-      const costo = Number.isFinite(l.costoUnitario) && l.costoUnitario > 0 ? Math.round(l.costoUnitario) : 0;
-      lineas.push({ nombre: l.nombre, autorizada, recibida, faltan, monto: faltan * costo });
+      // Al centavo, como la base (`monto_faltante` = Σ faltan × precio_unitario en centavos): un costo de $U 140,50 no se redondea.
+      const costo = Number.isFinite(l.costoUnitario) && l.costoUnitario > 0 ? l.costoUnitario : 0;
+      lineas.push({ nombre: l.nombre, autorizada, recibida, faltan, monto: Math.round(faltan * costo * 100) / 100 });
     }
   }
   if (conDato === 0 || lineas.length === 0) return null;
@@ -60,6 +61,6 @@ export function diferenciaDeRecepcion(pedido: PedidoDeColportor): DiferenciaDeRe
     unidadesAutorizadas,
     unidadesRecibidas,
     unidadesFaltan: unidadesAutorizadas - unidadesRecibidas,
-    monto: lineas.reduce((suma, l) => suma + l.monto, 0),
+    monto: Math.round(lineas.reduce((suma, l) => suma + l.monto, 0) * 100) / 100,
   };
 }
