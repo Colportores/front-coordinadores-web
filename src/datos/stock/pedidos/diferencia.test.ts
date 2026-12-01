@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+
+import type { PedidoDeColportor } from "./contrato";
+import { diferenciaDeRecepcion } from "./diferencia";
+import { crearAccionesSimuladas, crearDatosDePedidosSimulados } from "./simulado";
+
+const AHORA = new Date("2026-10-22T18:00:00-03:00");
+const pedidos = () => crearDatosDePedidosSimulados(AHORA).pedidos;
+const p210 = (): PedidoDeColportor => pedidos().find((p) => p.numero === "#210") as PedidoDeColportor;
+
+describe("diferenciaDeRecepcion (#227)", () => {
+  it("lo autorizado menos lo recibido, línea por línea, con lo que vale a costo de la casa editora", () => {
+    expect(diferenciaDeRecepcion(p210())).toEqual({
+      lineas: [{ nombre: "El Deseado de Todas las Gentes", autorizada: 10, recibida: 8, faltan: 2, monto: 3960 }],
+      unidadesAutorizadas: 10,
+      unidadesRecibidas: 8,
+      unidadesFaltan: 2,
+      monto: 3960,
+    });
+  });
+
+  it("sin diferencia: llegó todo, no está recibido o la fuente no trae lo recibido", () => {
+    const base = p210();
+    const lineas = (cantidadRecibida: number | null | undefined) => base.lineas.map((l) => ({ ...l, cantidadRecibida }));
+    expect(diferenciaDeRecepcion({ ...base, lineas: lineas(10) })).toBeNull();
+    expect(diferenciaDeRecepcion({ ...base, lineas: lineas(null) })).toBeNull();
+    expect(diferenciaDeRecepcion({ ...base, lineas: lineas(undefined) })).toBeNull();
+    expect(diferenciaDeRecepcion({ ...base, estado: "DESPACHADO" })).toBeNull();
+  });
+
+  it("lo recibido no pasa de lo autorizado, y una línea sin dato no cuenta", () => {
+    const base = p210();
+    expect(diferenciaDeRecepcion({ ...base, lineas: base.lineas.map((l) => ({ ...l, cantidadRecibida: 99 })) })).toBeNull();
+    const dos: PedidoDeColportor = {
+      ...base,
+      lineas: [
+        { ...base.lineas[0], cantidadRecibida: 0 },
+        { nombre: "Otro", cantidad: 3, costoUnitario: 100 },
+      ],
+    };
+    const d = diferenciaDeRecepcion(dos);
+    expect(d?.lineas.map((l) => l.nombre)).toEqual(["El Deseado de Todas las Gentes"]);
+    expect(d?.unidadesAutorizadas).toBe(10);
+    expect(d?.unidadesFaltan).toBe(10);
+  });
+
+  it("con un pedido reducido cuenta contra lo autorizado, nunca contra lo pedido", () => {
+    const base = p210();
+    const d = diferenciaDeRecepcion({ ...base, lineas: base.lineas.map((l) => ({ ...l, cantidadAutorizada: 6, cantidadRecibida: 4 })) });
+    expect(d?.unidadesAutorizadas).toBe(6);
+    expect(d?.unidadesFaltan).toBe(2);
+    expect(d?.monto).toBe(3960);
+  });
+});
+
+describe("decidirDiferencia simulada (#227)", () => {
+  it("descontar devuelve lo que baja la deuda y esperar, cero; una vez decidido no se cambia", async () => {
+    const datos = crearDatosDePedidosSimulados(AHORA);
+    const a = crearAccionesSimuladas(datos);
+    const esperar = await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "esperar" });
+    expect(esperar).toMatchObject({ ok: true, valor: { decision: "EN_ESPERA", montoDescontado: 0 } });
+    const despues = await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" });
+    expect(despues).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await crearAccionesSimuladas(datos).decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({
+      ok: true,
+      valor: { decision: "DESCONTADA", montoDescontado: 3960 },
+    });
+  });
+
+  it("rechaza un pedido que no existe, uno sin diferencia y una acción que no es ninguna de las dos", async () => {
+    const a = crearAccionesSimuladas(crearDatosDePedidosSimulados(AHORA));
+    expect(await a.decidirDiferencia?.({ pedidoId: "nada", accion: "esperar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-214", accion: "esperar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "otra" as "esperar" })).toMatchObject({ ok: false, causa: "rechazado" });
+  });
+});

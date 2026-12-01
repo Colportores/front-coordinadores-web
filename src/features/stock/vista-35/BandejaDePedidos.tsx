@@ -107,7 +107,7 @@ export function BandejaDePedidos({
                     type="button"
                     data-foco={`fila:${fila.clave}`}
                     aria-current={abierta ? "true" : undefined}
-                    aria-label={`${fila.numero}, ${fila.quien}, ${fila.que}, ${fila.monto}, ${fila.cuando}, ${fila.etiqueta.texto}`}
+                    aria-label={`${fila.numero}, ${fila.quien}, ${fila.que}, ${fila.monto}, ${fila.cuando}, ${fila.etiqueta.texto}${fila.marca ? `, ${fila.marca.texto}` : ""}`}
                     onClick={() => alElegirFila(fila.clave)}
                     className={cn(
                       "grid min-h-14 w-full cursor-pointer grid-cols-[64px_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 text-left text-cuerpo hover:bg-marca-clara focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-acento",
@@ -129,8 +129,9 @@ export function BandejaDePedidos({
                       <span className="font-mono whitespace-nowrap">{fila.monto}</span>
                       <span className="text-mini whitespace-nowrap text-tinta-suave">{fila.cuando}</span>
                     </span>
-                    <span aria-hidden="true" className="justify-self-end">
+                    <span aria-hidden="true" className="flex flex-col items-end gap-1 justify-self-end">
                       <EtiquetaDeEstado etiqueta={fila.etiqueta} />
+                      {fila.marca && <EtiquetaDeEstado etiqueta={fila.marca} />}
                     </span>
                   </button>
                 </li>

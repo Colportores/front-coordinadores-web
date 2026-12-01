@@ -37,6 +37,126 @@ function Paso({ paso, rotulo }: { paso: Detalle["pasos"][number]; rotulo: string
   );
 }
 
+/** Lo que la vista le pasa al bloque de «Lo que no llegó»: qué se está haciendo y qué hacer con cada botón. */
+export interface ControlesDeLaDiferencia {
+  /** La fuente sabe guardar la decisión; si no, los botones quedan como acciones no disponibles. */
+  disponible: boolean;
+  /** Se abrió el paso de confirmar «Descontar lo que no llegó». */
+  confirmando: boolean;
+  /** Hay una decisión de este pedido en camino: los botones esperan. */
+  guardando: boolean;
+  alDescontar: () => void;
+  alCancelarDescontar: () => void;
+  alConfirmarDescontar: () => void;
+  alEsperar: () => void;
+}
+
+/**
+ * Lo que no llegó de un pedido recibido (#227): cuánto faltó, con su monto (sin datos de clientes) y, mientras no se decidió, las
+ * dos salidas de la coordinadora. «Descontar lo que no llegó» pide confirmar en el mismo lugar (baja la deuda y no se cambia);
+ * «Esperar» deja el pedido con lo pendiente de llegar.
+ */
+function BloqueDeLaDiferencia({ diferencia, controles }: { diferencia: NonNullable<Detalle["diferencia"]>; controles: ControlesDeLaDiferencia }) {
+  const sinDecidir = diferencia.estado === "PENDIENTE";
+  const apagado = controles.guardando;
+  const esc = (evento: KeyboardEvent) => {
+    if (evento.key === "Escape" && controles.confirmando && !controles.guardando) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      controles.alCancelarDescontar();
+    }
+  };
+  return (
+    <section
+      aria-label="Lo que no llegó"
+      onKeyDown={esc}
+      aria-busy={apagado || undefined}
+      className={cn("flex min-w-0 flex-col gap-2 rounded-control border px-3 py-2.5", sinDecidir ? "border-alerta bg-alerta-fondo" : "border-borde bg-superficie-suave")}
+    >
+      <div className="text-etiqueta font-semibold tracking-etiqueta text-tinta-suave">{diferencia.titulo}</div>
+      <p className="text-chico wrap-anywhere text-pretty text-tinta">{diferencia.resumen}</p>
+      <ul aria-label="Productos que no llegaron" className="m-0 flex list-none flex-col gap-0.5 p-0 text-mini text-tinta-2">
+        {diferencia.lineas.map((linea) => (
+          <li key={linea} className="wrap-anywhere">
+            {linea}
+          </li>
+        ))}
+      </ul>
+      <p className="text-mini wrap-anywhere text-pretty text-tinta-2">{diferencia.nota}</p>
+      {sinDecidir && !controles.confirmando && (
+        <div className="flex flex-wrap items-center gap-2">
+          {controles.disponible ? (
+            <>
+              <button
+                type="button"
+                data-foco="descontar"
+                aria-label={diferencia.nombreDescontar}
+                aria-disabled={apagado}
+                onClick={() => {
+                  if (!apagado) controles.alDescontar();
+                }}
+                className={cn(BOTON, "border-marca bg-marca text-superficie")}
+              >
+                Descontar lo que no llegó
+              </button>
+              <button
+                type="button"
+                data-foco="esperar"
+                aria-label={diferencia.nombreEsperar}
+                aria-disabled={apagado}
+                onClick={() => {
+                  if (!apagado) controles.alEsperar();
+                }}
+                className={cn(BOTON, "border-borde bg-superficie text-tinta-2")}
+              >
+                Esperar
+              </button>
+            </>
+          ) : (
+            <>
+              <AccionNoDisponible className={cn(BOTON, "border-marca bg-marca text-superficie")} aria-label={diferencia.nombreDescontar}>
+                Descontar lo que no llegó
+              </AccionNoDisponible>
+              <AccionNoDisponible className={cn(BOTON, "border-borde bg-superficie text-tinta-2")} aria-label={diferencia.nombreEsperar}>
+                Esperar
+              </AccionNoDisponible>
+            </>
+          )}
+        </div>
+      )}
+      {sinDecidir && controles.confirmando && (
+        <div className="flex flex-col gap-2 rounded-control border border-borde bg-superficie p-3">
+          <p className="text-chico text-pretty wrap-anywhere text-tinta">{diferencia.confirmacion}</p>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              data-foco="cancelar-descontar"
+              aria-disabled={apagado}
+              onClick={() => {
+                if (!apagado) controles.alCancelarDescontar();
+              }}
+              className={cn(BOTON, "min-h-9 border-transparent bg-transparent text-marca-media")}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              data-foco="confirmar-descontar"
+              aria-disabled={apagado}
+              onClick={() => {
+                if (!apagado) controles.alConfirmarDescontar();
+              }}
+              className={cn(BOTON, "min-h-9 border-marca bg-marca text-superficie")}
+            >
+              Sí, descontar
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 const BOTON_DE_CANTIDAD =
   "grid size-8 cursor-pointer place-items-center rounded-control border border-grafico-neutro text-[15px] font-semibold text-marca focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:text-grafico-neutro";
 
@@ -60,6 +180,7 @@ export function DetalleDePedido({
   alCambiarCantidad,
   alCancelarReduccion,
   alAutorizarReducido,
+  diferencia,
 }: {
   detalle: Detalle;
   rechazando: boolean;
@@ -76,6 +197,8 @@ export function DetalleDePedido({
   alCambiarCantidad: (indice: number, cantidad: number) => void;
   alCancelarReduccion: () => void;
   alAutorizarReducido: () => void;
+  /** Lo que hace falta para decidir lo que no llegó; sin él no hay botones (el bloque igual muestra la diferencia). */
+  diferencia?: ControlesDeLaDiferencia;
 }) {
   const [error, setError] = useState<string | null>(null);
   const idMotivo = useId();
@@ -137,6 +260,15 @@ export function DetalleDePedido({
           </p>
         )}
       </div>
+
+      {detalle.diferencia && (
+        <BloqueDeLaDiferencia
+          diferencia={detalle.diferencia}
+          controles={
+            diferencia ?? { disponible: false, confirmando: false, guardando: false, alDescontar: () => {}, alCancelarDescontar: () => {}, alConfirmarDescontar: () => {}, alEsperar: () => {} }
+          }
+        />
+      )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-4">
         <div className="flex min-w-0 flex-col">

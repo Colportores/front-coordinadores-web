@@ -14,6 +14,10 @@
  *   queda abierto) y solo avisa. `null` = sin límite fijado, y entonces no hay aviso.
  * - Un pedido se autoriza, se autoriza REDUCIDO (cantidades menores por línea, nunca mayores: guarda lo pedido y lo autorizado,
  *   HU-STK-003; canvas 42A·03) o se rechaza. El límite se edita desde la vista (42A·02).
+ * - Lo que no llegó (#227, decisión de Cristian del 30/11, «No llegó»): cuando la colportora confirma lo recibido y es menos que
+ *   lo autorizado, el pedido RECIBIDO trae `cantidadRecibida` por línea y la coordinadora decide si DESCUENTA la diferencia de la
+ *   deuda o ESPERA lo que falta (`decidirDiferencia`). La deuda no cambia sola. Hoy lo cumple la fuente simulada; las RPC y lo que
+ *   baja en el pull están en backend-supabase#334 (todavía sin contrato).
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -50,7 +54,15 @@ export interface LineaDePedido {
  */
 export interface LineaDeUnPedido extends LineaDePedido {
   cantidadAutorizada?: number | null;
+  /**
+   * Lo que la colportora confirmó que le llegó (de 0 a lo autorizado). `null` o ausente = todavía no se recibió o la fuente no lo
+   * trae: sin ese dato el pedido no se marca con diferencia.
+   */
+  cantidadRecibida?: number | null;
 }
+
+/** Lo que decidió la coordinadora sobre lo que no llegó de un pedido recibido. */
+export type DecisionDeLaDiferencia = "DESCONTADA" | "EN_ESPERA";
 
 /** Cuánto tiene del producto quien pide, para ver si le falta. */
 export interface StockDelProducto {
@@ -88,6 +100,8 @@ export interface PedidoDeColportor {
   cuenta: CuentaDelColportor;
   /** El stock actual de los productos que pide. */
   stock: StockDelProducto[];
+  /** Qué se decidió sobre lo que no llegó (#227); `null` o ausente = todavía no se decidió (o no hay diferencia). */
+  decisionDeLaDiferencia?: { decision: DecisionDeLaDiferencia; decididaEn: string } | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {
@@ -182,6 +196,21 @@ export type CausaDeFalla = "sin-conexion" | "rechazado";
 
 export type ResultadoDeAccion<T> = { ok: true; valor: T } | { ok: false; causa: CausaDeFalla; mensaje?: string };
 
+/** La decisión sobre lo que no llegó de un pedido recibido: descontarlo de la deuda o esperar lo que falta. */
+export interface DecisionDeDiferencia {
+  pedidoId: string;
+  accion: "descontar" | "esperar";
+}
+
+/** Cómo quedó: `montoDescontado` es lo que bajó la deuda ($U, 0 si se espera). */
+export interface DiferenciaResuelta {
+  pedidoId: string;
+  decision: DecisionDeLaDiferencia;
+  /** Instante ISO de la decisión. */
+  decididaEn: string;
+  montoDescontado: number;
+}
+
 /** Escrituras de la vista. La fuente simulada las resuelve en el navegador; la real serán server actions. */
 export interface AccionesPedidos {
   decidir(decision: DecisionDeSolicitud): Promise<ResultadoDeAccion<SolicitudResuelta>>;
@@ -192,4 +221,10 @@ export interface AccionesPedidos {
    * límite de ESA campaña, no de la que haya elegido después en el topbar.
    */
   editarLimite?(limite: number | null, campaniaId?: string): Promise<ResultadoDeAccion<{ limiteDeDeuda: number | null }>>;
+  /**
+   * Decide qué pasa con lo que no llegó de un pedido recibido (#227): «descontar» baja la deuda por la diferencia y queda en el
+   * registro de la base; «esperar» deja el pedido con lo pendiente de llegar. Una vez decidido no se cambia. Si la fuente no la
+   * trae (hoy ninguna RPC: backend-supabase#334), la vista deja los botones como acciones no disponibles.
+   */
+  decidirDiferencia?(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>>;
 }
