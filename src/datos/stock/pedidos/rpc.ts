@@ -44,6 +44,9 @@ import { MENSAJE_SESION_VENCIDA } from "@/lib/mensajes";
  * `faltante_decision`, y `pedido_lineas` trae `cantidad_recibida` de cada línea (null = todavía sin contar): con ellos la vista
  * marca lo que no llegó, y la hora de un pedido despachado o recibido es la de la entrega y no la de la autorización.
  *
+ * Lo que llegó tarde (#235, backend-supabase#341, 0217): `pedido_lineas` trae `cantidad_recibida_tarde` y `recibido_tarde_en` de cada línea
+ * (`falta_llegar` no se usa: el panel lo calcula de lo que faltó) y `pedidos_de_campania` trae `monto_devuelto`, lo que volvió a la deuda.
+ *
  * Escrituras: `autorizar_pedido` (con las cantidades de «Reducir»), `rechazar_pedido`, `autorizar_transferencia`,
  * `rechazar_transferencia`, `definir_limite_de_deuda_de_campania` y `decidir_lo_que_no_llego` (descontar o esperar). Un rechazo de la regla vuelve con su texto (el `message` de la
  * base ya está escrito para la persona); la sesión vencida vuelve como resultado, con su aviso (#41); una caída de la red, un 5xx
@@ -209,6 +212,7 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
     lineas: lineasLeidas.map((l): LineaDeUnPedido => {
       const autorizada = l.cantidad_autorizada === null || l.cantidad_autorizada === undefined ? null : entero(rpcLineas, l, "cantidad_autorizada");
       const recibida = l.cantidad_recibida === null || l.cantidad_recibida === undefined ? null : entero(rpcLineas, l, "cantidad_recibida");
+      const tarde = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? null : entero(rpcLineas, l, "cantidad_recibida_tarde");
       return {
         productoId: cadena(rpcLineas, l, "producto_id"),
         nombre: cadena(rpcLineas, l, "producto_nombre"),
@@ -216,11 +220,32 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
         costoUnitario: pesos(rpcLineas, l, "precio_unitario"),
         ...(autorizada === null ? {} : { cantidadAutorizada: autorizada }),
         ...(recibida === null ? {} : { cantidadRecibida: recibida }),
+        ...(tarde === null ? {} : { cantidadLlegadaTarde: tarde }),
       };
     }),
     cuenta: cuentaDe(rpcContexto, filaContexto),
     stock: lineasLeidas.map((l) => ({ nombre: cadena(rpcLineas, l, "producto_nombre"), cantidad: entero(rpcLineas, l, "stock") })),
     ...(decisionDelFaltante === null ? {} : { decisionDeLaDiferencia: { decision: decisionDelFaltante, decididaEn: null } }),
+    ...llegadaTardeDe(rpc, fila, rpcLineas, lineasLeidas),
+  };
+}
+
+/**
+ * Lo que llegó tarde del pedido (0217, backend-supabase#341): la hora de la última llegada es la más reciente `recibido_tarde_en`
+ * de las líneas con algo llegado (la hora del teléfono, decisión P3 de #342) y lo que volvió a la deuda es `monto_devuelto` tal
+ * cual lo guarda la base (centavos → pesos), nunca unidades × costo. Una base sin la 0217 no trae las columnas: no se agrega nada.
+ */
+function llegadaTardeDe(rpc: string, fila: Objeto, rpcLineas: string, lineas: readonly Objeto[]): Pick<PedidoDeColportor, "llegoTardeEn" | "montoDevueltoALaDeuda"> {
+  let ultima: string | null = null;
+  for (const l of lineas) {
+    const cuando = instanteONulo(rpcLineas, l, "recibido_tarde_en");
+    const cantidad = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? 0 : entero(rpcLineas, l, "cantidad_recibida_tarde");
+    if (cuando !== null && cantidad > 0 && (ultima === null || Date.parse(cuando) > Date.parse(ultima))) ultima = cuando;
+  }
+  const devuelto = pesosONulo(rpc, fila, "monto_devuelto");
+  return {
+    ...(ultima === null ? {} : { llegoTardeEn: ultima }),
+    ...(devuelto === null ? {} : { montoDevueltoALaDeuda: devuelto }),
   };
 }
 
