@@ -18,6 +18,11 @@
  *   lo autorizado, el pedido RECIBIDO trae `cantidadRecibida` por línea y la coordinadora decide si DESCUENTA la diferencia de la
  *   deuda o ESPERA lo que falta (`decidirDiferencia`). La deuda no cambia sola. Lo cumplen la fuente simulada y la real (`pedidos_de_campania`,
  *   `pedido_lineas` y `decidir_lo_que_no_llego`, backend-supabase#334, migración 0216; front-coordinadores-web#229).
+ * - Lo que llegó tarde (#233, «Llegó tarde»): la colportora confirma desde el teléfono lo que llegó de la diferencia que se dejó en
+ *   espera o se descontó (`cantidadLlegadaTarde` por línea y `llegoTardeEn`). La diferencia se ve cerrada («Llegó») y, si llegó una
+ *   parte, lo que sigue faltando. Si estaba descontada, la deuda ya volvió a subir en la base con su propio movimiento (el descuento
+ *   no se borra): la vista lo dice. Los nombres reales los define backend-supabase#341; hasta entonces solo los cumple la fuente
+ *   simulada (la real no los trae y la vista no muestra nada de esto).
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -59,6 +64,13 @@ export interface LineaDeUnPedido extends LineaDePedido {
    * trae: sin ese dato el pedido no se marca con diferencia.
    */
   cantidadRecibida?: number | null;
+  /**
+   * Lo que llegó DESPUÉS de lo que no llegó (#233, decisión de Cristian del 02/12, «Llegó tarde»): la segunda recepción, que
+   * confirma la colportora desde su teléfono, solo por la diferencia que la coordinadora dejó en espera o descontó. De 0 a lo que
+   * faltó en esta línea; `null` o ausente = no llegó nada más (o la fuente no lo trae). Sin una decisión sobre la diferencia no
+   * cuenta: la segunda recepción solo existe sobre lo que se decidió.
+   */
+  cantidadLlegadaTarde?: number | null;
 }
 
 /** Lo que decidió la coordinadora sobre lo que no llegó de un pedido recibido. */
@@ -109,6 +121,11 @@ export interface PedidoDeColportor {
    * `null` si la fuente no lo trae (la lista de la base no devuelve cuándo se decidió) y la vista no pone fecha.
    */
   decisionDeLaDiferencia?: { decision: DecisionDeLaDiferencia; decididaEn: string | null } | null;
+  /**
+   * Cuándo confirmó la colportora lo último que llegó tarde (instante ISO, #233); `null` o ausente si no lo trae la fuente (la
+   * vista no pone fecha) o no llegó nada.
+   */
+  llegoTardeEn?: string | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {
