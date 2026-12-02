@@ -60,7 +60,7 @@ describe("QA #18 · el foco después de un error (Enter desde la contraseña)", 
     await escribir(usuario);
     await usuario.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByText(T.credenciales)).toBeInTheDocument());
-    expect(campoCorreo()).toHaveFocus();
+    await waitFor(() => expect(campoCorreo()).toHaveFocus());
   });
 
   it("QA #18: servicio no disponible: el foco no se pierde en el <body> (Chromium: document.activeElement = BODY)", async () => {

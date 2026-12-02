@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -304,7 +304,7 @@ describe("QA #111 · 40B-05 · el cierre de las otras sesiones no se pudo confir
     expect(cerrarBoton()).not.toHaveAttribute("aria-disabled");
     expect(screen.getByRole("button", { name: TN.irAlLogin })).toBeVisible();
     expect(screen.queryByLabelText(TN.nueva)).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: TN.tituloCambiada })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: TN.tituloCambiada })).toHaveFocus());
   });
 
   it("dos toques seguidos cierran una sola vez y el segundo no se pierde ni se pisa", async () => {
