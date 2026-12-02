@@ -127,6 +127,10 @@ export interface DiferenciaDePedido extends DiferenciaDeRecepcion {
   estado: "PENDIENTE" | DecisionDeLaDiferencia;
   /** Instante ISO de la decisión; `null` mientras está sin decidir. */
   decididaEn: string | null;
+  /** Cuándo confirmó la colportora lo último que llegó tarde (#233); `null` si no llegó nada o la fuente no lo trae. */
+  llegoTardeEn: string | null;
+  /** Lo que volvió a la deuda al llegar lo descontado, en pesos: el monto que guarda la base (#235) o, si la fuente no lo trae, el de lo que llegó. */
+  montoVolvioALaDeuda: number;
 }
 
 export interface Solicitud {
@@ -201,7 +205,7 @@ function diferenciaDe(p: PedidoDeColportor): DiferenciaDePedido | null {
   const d = diferenciaDeRecepcion(p);
   if (!d) return null;
   const decision = p.decisionDeLaDiferencia;
-  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null };
+  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null, llegoTardeEn: d.unidadesLlegaronTarde > 0 ? (p.llegoTardeEn ?? null) : null, montoVolvioALaDeuda: p.montoDevueltoALaDeuda ?? d.montoLlegoTarde };
 }
 
 export function construirMundo(datos: DatosDePedidos): Mundo {
@@ -479,12 +483,16 @@ export function etiquetaDe(s: Solicitud, limite: number | null): Etiqueta {
 
 /**
  * La marca de un pedido recibido al que le faltó algo (#227): «Faltan 2» mientras la coordinadora no decidió y «Esperando 2» si
- * dejó esperar lo que falta. Descontado, ya no se marca: no queda nada por hacer.
+ * dejó esperar lo que falta (lo que sigue sin llegar, si ya llegó una parte). Si después llegó todo, «Llegó» (#233): la diferencia
+ * se cerró y ya no hay nada que decidir ni esperar. Descontado (con o sin una parte que llegó tarde), ya no se marca: no queda nada
+ * por hacer.
  */
 export function marcaDe(s: Solicitud): Etiqueta | null {
   const d = s.diferencia;
-  if (!d || d.estado === "DESCONTADA") return null;
-  return d.estado === "EN_ESPERA" ? { texto: `Esperando ${d.unidadesFaltan}`, tono: "info" } : { texto: `Faltan ${d.unidadesFaltan}`, tono: "alerta" };
+  if (!d) return null;
+  if (d.estado !== "PENDIENTE" && d.unidadesLlegaronTarde > 0 && d.unidadesSiguenFaltando === 0) return { texto: "Llegó", tono: "exito" };
+  if (d.estado === "DESCONTADA") return null;
+  return d.estado === "EN_ESPERA" ? { texto: `Esperando ${d.unidadesSiguenFaltando}`, tono: "info" } : { texto: `Faltan ${d.unidadesFaltan}`, tono: "alerta" };
 }
 
 export interface Fila {
@@ -575,6 +583,10 @@ export interface FilaDeContexto {
 /** Lo que no llegó de un pedido recibido, con lo que la coordinadora necesita para decidir (#227). */
 export interface DiferenciaDelDetalle {
   estado: DiferenciaDePedido["estado"];
+  /** El nombre de la región para quien lee con lector de pantalla («Lo que no llegó» o «Lo que llegó tarde»). */
+  nombre: string;
+  /** Llegó todo lo que faltaba (#233): la diferencia está cerrada y ya no se ve como pendiente. */
+  cerrada: boolean;
   titulo: string;
   resumen: string;
   /** Una por producto al que le faltó algo. */
@@ -723,17 +735,44 @@ function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
   const deuda = monto(s.pedido.cuenta.deuda);
   const fecha = d.decididaEn ? diaYMesDeInstante(d.decididaEn) : "";
   const el = fecha === "" ? "" : ` el ${fecha}`;
+  const delDia = fecha === "" ? "" : ` del ${fecha}`;
   const no = d.unidadesFaltan === 1 ? "No llegó" : "No llegaron";
-  const resumen = `${nombre} confirmó que le llegaron ${d.unidadesRecibidas} de las ${textoUnidades(d.unidadesAutorizadas)} que autorizaste. ${no} ${textoUnidades(d.unidadesFaltan)}, por ${money(d.monto)}.`;
+  const tarde = d.estado !== "PENDIENTE" && d.unidadesLlegaronTarde > 0;
+  const cerrada = tarde && d.unidadesSiguenFaltando === 0;
+  const resumenOriginal = `${nombre} confirmó que le llegaron ${d.unidadesRecibidas} de las ${textoUnidades(d.unidadesAutorizadas)} que autorizaste. ${no} ${textoUnidades(d.unidadesFaltan)}, por ${money(d.monto)}.`;
+  let resumen = resumenOriginal;
   let nota: string;
-  if (d.estado === "DESCONTADA") nota = `Descontaste ${money(d.monto)} de la deuda de ${nombre}${el}. Quedó en el registro.`;
+  if (tarde) {
+    // Lo que llegó después (#233): la colportora lo confirma desde su teléfono; en el panel solo se ve cómo quedó la diferencia.
+    const dia = d.llegoTardeEn ? diaYMesDeInstante(d.llegoTardeEn) : "";
+    const llego = dia === "" ? "" : ` el ${dia}`;
+    const descontada = d.estado === "DESCONTADA";
+    resumen = cerrada
+      ? `Llegó${llego} lo que faltaba: ${nombre} confirmó ${textoUnidades(d.unidadesLlegaronTarde)}, por ${money(d.montoLlegoTarde)}. ${resumenOriginal}`
+      : `Llegó una parte${llego}: ${nombre} confirmó ${d.unidadesLlegaronTarde} de las ${textoUnidades(d.unidadesFaltan)} que no habían llegado. Siguen faltando ${textoUnidades(d.unidadesSiguenFaltando)}, por ${money(d.montoSigueFaltando)}. ${resumenOriginal}`;
+    if (descontada) {
+      nota = cerrada
+        ? `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento.`
+        : `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar una parte, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento. Lo que sigue faltando (${money(d.montoSigueFaltando)}) queda descontado.`;
+    } else {
+      nota = cerrada
+        ? `Lo que dejaste esperando${el} ya llegó. La deuda de ${nombre} no cambia: ya estaba cargada.`
+        : `Seguís esperando lo que falta (${textoUnidades(d.unidadesSiguenFaltando)})${el ? `, como dejaste${el}` : ""}. La deuda de ${nombre} sigue como estaba.`;
+    }
+  } else if (d.estado === "DESCONTADA") nota = `Descontaste ${money(d.monto)} de la deuda de ${nombre}${el}. Quedó en el registro.`;
   else if (d.estado === "EN_ESPERA") nota = `Dejaste el pedido esperando lo que falta por llegar (${textoUnidades(d.unidadesFaltan)})${el}. La deuda de ${nombre} sigue como estaba.`;
   else nota = `La deuda de ${nombre} no cambia sola: «Descontar lo que no llegó» la baja en ${money(d.monto)}; «Esperar» deja el pedido con lo que falta por llegar y la deuda como está.`;
   return {
     estado: d.estado,
-    titulo: "LO QUE NO LLEGÓ",
+    nombre: tarde ? "Lo que llegó tarde" : "Lo que no llegó",
+    cerrada,
+    titulo: tarde ? (cerrada ? "LLEGÓ" : "LLEGÓ UNA PARTE") : "LO QUE NO LLEGÓ",
     resumen,
-    lineas: d.lineas.map((l) => `${l.nombre}: llegaron ${l.recibida} de ${l.autorizada} · faltan ${l.faltan} · ${money(l.monto)}`),
+    lineas: d.lineas.map((l) => {
+      const base = `${l.nombre}: llegaron ${l.recibida} de ${l.autorizada}`;
+      if (!tarde || l.llegaronTarde === 0) return `${base} · faltan ${l.faltan} · ${money(l.monto)}`;
+      return l.siguenFaltando === 0 ? `${base} · después llegaron ${l.llegaronTarde} · ya llegó todo` : `${base} · después llegaron ${l.llegaronTarde} · siguen faltando ${l.siguenFaltando}`;
+    }),
     nota,
     confirmacion: `La deuda de ${nombre} baja de ${money(deuda)} a ${money(Math.max(0, deuda - d.monto))} y queda en el registro con tu nombre y la fecha. Después no se cambia.`,
     nombreDescontar: `Descontar lo que no llegó del pedido ${s.numero} de ${s.colportor}`,

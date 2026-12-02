@@ -384,6 +384,85 @@ describe("lo que no llegó: la lectura (#229, backend-supabase#334, 0216)", () =
   });
 });
 
+describe("lo que llegó tarde: la lectura (#235, backend-supabase#341, 0217)", () => {
+  // De Vida Feliz faltaron 3 a $U 140,50 (la base descontó 42.150) y después llegó 1: la base devolvió 14.050 centavos a la deuda.
+  const lineasTarde = (extra: Record<string, unknown> = {}) => [
+    { ...lineas[0], cantidad_recibida: 8, cantidad_recibida_tarde: null, falta_llegar: 0, recibido_tarde_en: null },
+    { ...lineas[1], cantidad: 4, cantidad_autorizada: 4, cantidad_recibida: 1, cantidad_recibida_tarde: 1, falta_llegar: 2, recibido_tarde_en: "2026-11-30T17:40:00+00:00", ...extra },
+  ];
+  const recibido = (extra: Record<string, unknown> = {}) =>
+    filaDePedido({
+      estado: "RECIBIDO",
+      decidido_en: "2026-11-24T10:00:00+00:00",
+      despachado_en: "2026-11-25T12:00:00+00:00",
+      recibido_en: "2026-11-26T17:40:00+00:00",
+      unidades_recibidas: 10,
+      monto_faltante: 42_150,
+      faltante_decision: "DESCONTAR",
+      monto_descontado: 42_150,
+      monto_llegado_tarde: 14_050,
+      monto_devuelto: 14_050,
+      monto_por_llegar: 28_100,
+      unidades_por_llegar: 2,
+      ...extra,
+    });
+
+  it("trae lo que llegó tarde de cada línea, la hora del teléfono y lo que volvió a la deuda, en pesos, tal cual lo guarda la base", async () => {
+    const { cliente } = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde() });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+
+    expect(pedido.lineas.map((l) => l.cantidadLlegadaTarde)).toEqual([undefined, 1]);
+    expect(pedido.llegoTardeEn).toBe("2026-11-30T17:40:00+00:00");
+    expect(pedido.montoDevueltoALaDeuda).toBe(140.5);
+  });
+
+  it("lo que vuelve a la deuda es el monto de la base, no unidades por costo", async () => {
+    // La base devolvió 130 pesos por la unidad que llegó aunque 1 × $U 140,50 daría otra cosa: manda `monto_devuelto`.
+    const { cliente } = lectura({ pedidos_de_campania: [recibido({ monto_devuelto: 13_000 })], pedido_lineas: lineasTarde() });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido.montoDevueltoALaDeuda).toBe(130);
+  });
+
+  it("con varias llegadas queda la hora de la última, que no es la de la línea que viene primero", async () => {
+    const { cliente } = lectura({
+      pedidos_de_campania: [recibido()],
+      pedido_lineas: [
+        { ...lineasTarde()[0], cantidad_recibida_tarde: 1, recibido_tarde_en: "2026-12-01T12:00:00+00:00" },
+        lineasTarde({ recibido_tarde_en: "2026-11-30T17:40:00+00:00" })[1],
+      ],
+    });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido.llegoTardeEn).toBe("2026-12-01T12:00:00+00:00");
+  });
+
+  it("sin nada llegado (o con una base sin la 0217) no agrega nada: ni cantidades, ni hora, ni monto", async () => {
+    const sinNada = lectura({
+      pedidos_de_campania: [recibido({ monto_devuelto: null, monto_llegado_tarde: null })],
+      pedido_lineas: lineasTarde({ cantidad_recibida_tarde: null, recibido_tarde_en: null }),
+    });
+    const [vacio] = (await crearFuentePedidosRpc(sinNada.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(vacio.lineas.every((l) => !("cantidadLlegadaTarde" in l))).toBe(true);
+    expect(vacio).not.toHaveProperty("llegoTardeEn");
+    expect(vacio).not.toHaveProperty("montoDevueltoALaDeuda");
+
+    const base0216 = lectura({ pedidos_de_campania: [filaDePedido({ estado: "RECIBIDO", despachado_en: null, recibido_en: null })], pedido_lineas: lineas });
+    const [viejo] = (await crearFuentePedidosRpc(base0216.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(viejo).not.toHaveProperty("llegoTardeEn");
+    expect(viejo).not.toHaveProperty("montoDevueltoALaDeuda");
+  });
+
+  it("una hora que llegó con 0 unidades no cuenta, y un dato roto falla con un error propio", async () => {
+    const enCero = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde({ cantidad_recibida_tarde: 0 }) });
+    const [pedido] = (await crearFuentePedidosRpc(enCero.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido).not.toHaveProperty("llegoTardeEn");
+
+    for (const rota of [{ cantidad_recibida_tarde: 0.5 }, { recibido_tarde_en: "ayer" }]) {
+      const { cliente } = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde(rota) });
+      await expect(crearFuentePedidosRpc(cliente).obtenerPedidos()).rejects.toBeInstanceOf(RespuestaInesperada);
+    }
+  });
+});
+
 describe("lo que no llegó: la decisión (decidir_lo_que_no_llego)", () => {
   const decidido = "2026-11-27T15:00:00+00:00";
   const respuesta = (extra: Record<string, unknown> = {}) => [

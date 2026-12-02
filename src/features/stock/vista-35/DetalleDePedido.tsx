@@ -68,14 +68,14 @@ function BloqueDeLaDiferencia({ diferencia, controles }: { diferencia: NonNullab
   };
   return (
     <section
-      aria-label="Lo que no llegó"
+      aria-label={diferencia.nombre}
       onKeyDown={esc}
       aria-busy={apagado || undefined}
-      className={cn("flex min-w-0 flex-col gap-2 rounded-control border px-3 py-2.5", sinDecidir ? "border-alerta bg-alerta-fondo" : "border-borde bg-superficie-suave")}
+      className={cn("flex min-w-0 flex-col gap-2 rounded-control border px-3 py-2.5", sinDecidir ? "border-alerta bg-alerta-fondo" : diferencia.cerrada ? "border-exito bg-exito-fondo" : "border-borde bg-superficie-suave")}
     >
       <div className="text-etiqueta font-semibold tracking-etiqueta text-tinta-suave">{diferencia.titulo}</div>
       <p className="text-chico wrap-anywhere text-pretty text-tinta">{diferencia.resumen}</p>
-      <ul aria-label="Productos que no llegaron" className="m-0 flex list-none flex-col gap-0.5 p-0 text-mini text-tinta-2">
+      <ul aria-label={diferencia.cerrada ? "Productos que llegaron tarde" : "Productos que no llegaron"} className="m-0 flex list-none flex-col gap-0.5 p-0 text-mini text-tinta-2">
         {diferencia.lineas.map((linea) => (
           <li key={linea} className="wrap-anywhere">
             {linea}
