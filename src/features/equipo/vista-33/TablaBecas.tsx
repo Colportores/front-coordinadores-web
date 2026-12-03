@@ -197,12 +197,16 @@ function Avance({
   );
 }
 
+/** La base no le asigna beca a una cuenta dada de baja (`asignar_beca` la excluye, 0117): no se le ofrece lo que rechazaría. */
+export const TEXTO_SIN_BECA_POR_BAJA = "Su cuenta está dada de baja: no se le asigna beca";
+
 function ApuntaA({
   colportor,
   estado,
   soloSinBeca,
   descripcion,
   alTocar,
+  deshabilitado = false,
 }: {
   colportor: ColportorDeEquipo;
   estado: EstadoDeBecas;
@@ -210,6 +214,8 @@ function ApuntaA({
   soloSinBeca: boolean;
   descripcion: string | undefined;
   alTocar: (tipo: TipoDeBeca | null) => void;
+  /** La cuenta está dada de baja: las opciones se ven pero no se pueden tocar. */
+  deshabilitado?: boolean;
 }) {
   const beca = estado.porColportor[colportor.id];
   // «Sin beca» es null: lo pedido puede ser null, así que se mira si hay un pedido y no si el valor es null.
@@ -225,13 +231,14 @@ function ApuntaA({
             type="button"
             data-foco-beca={`apunta:${colportor.id}:${clave}`}
             aria-pressed={activo}
+            disabled={deshabilitado}
             aria-label={`${tipo === null ? "Dejar sin beca" : `Apuntar a ${tipo === "media" ? "media beca" : "beca completa"}`}: ${colportor.nombre}`}
             onClick={() => {
               alTocar(tipo);
               estado.asignarTipo({ id: colportor.id, nombre: colportor.nombre }, tipo);
             }}
             className={cn(
-              "inline-flex min-h-8 items-center border-l border-borde px-3 text-chico font-semibold whitespace-nowrap first:border-l-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-acento",
+              "inline-flex min-h-8 items-center border-l border-borde px-3 text-chico font-semibold whitespace-nowrap first:border-l-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-acento disabled:cursor-not-allowed disabled:opacity-60",
               activo ? "bg-marca text-superficie" : "bg-superficie text-tinta-2 hover:bg-marca-clara",
             )}
           >
@@ -523,6 +530,11 @@ export function TablaBecas({
                       <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
                         <span className="block wrap-anywhere">{c.nombre}</span>
                         {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
+                        {c.cuentaDadaDeBaja && (
+                          <span id={`sin-beca-por-baja-${c.id}`} className="mt-1 block text-[10.5px] font-normal wrap-anywhere text-tinta-suave">
+                            {TEXTO_SIN_BECA_POR_BAJA}
+                          </span>
+                        )}
                         {tabla.plana && resuelto.conCabeceras && (
                           <span className="block text-[10.5px] font-normal wrap-anywhere text-tinta-suave">{fila.ciudad}</span>
                         )}
@@ -544,9 +556,11 @@ export function TablaBecas({
                             type="button"
                             data-foco-beca={`elegir:${c.id}`}
                             aria-expanded={abierto}
+                            disabled={c.cuentaDadaDeBaja != null}
+                            aria-describedby={c.cuentaDadaDeBaja ? `sin-beca-por-baja-${c.id}` : undefined}
                             aria-label={`Elegir carrera de ${c.nombre}`}
                             onClick={() => (abierto ? setEligiendoId(null) : setEligiendoId(c.id))}
-                            className={CLASE_BOTON_PRIMARIO}
+                            className={cn(CLASE_BOTON_PRIMARIO, "disabled:cursor-not-allowed disabled:opacity-60")}
                           >
                             Elegir carrera
                           </button>
@@ -558,7 +572,8 @@ export function TablaBecas({
                             colportor={c}
                             estado={estado}
                             soloSinBeca={permanente}
-                            descripcion={permanente ? idAvisoPermanente : undefined}
+                            descripcion={c.cuentaDadaDeBaja ? `sin-beca-por-baja-${c.id}` : permanente ? idAvisoPermanente : undefined}
+                            deshabilitado={c.cuentaDadaDeBaja != null}
                             alTocar={(tipo) => {
                               fijar(c.id);
                               focoTocado.current = { id: c.id, clave: `apunta:${c.id}:${tipo ?? "ninguna"}` };

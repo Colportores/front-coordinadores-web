@@ -35,12 +35,16 @@ describe("QA #242 · Reportes · la lista de ciudades del costado", () => {
     expect(screen.getByText("Ana Silva eliminó su cuenta el 14/10")).toBeInTheDocument();
   });
 
-  it.skip("QA #242: la lista de ciudades del costado nombra a la persona con la cuenta dada de baja sin el aviso (Reportes, ListaDeCiudades)", async () => {
+  it("QA #242: la lista de ciudades del costado nombra a la persona con la cuenta dada de baja sin el aviso (Reportes, ListaDeCiudades)", async () => {
     const user = userEvent.setup();
     render(<ReporteHoras datos={conBaja()} />);
     const lista = screen.getByRole("navigation", { name: "Ciudades" });
     await user.click(within(lista).getByRole("button", { name: /^Rivera/ }));
 
-    expect(within(lista).getByRole("button", { name: /^Ana Silva/ })).toHaveTextContent("eliminó su cuenta");
+    const ana = within(lista).getByRole("button", { name: /^Ana Silva/ });
+    // Indicador corto a la vista; el aviso completo, en el nombre accesible (decisión del orquestador, opción c).
+    expect(ana).toHaveTextContent("cuenta dada de baja");
+    expect(ana).toHaveAccessibleName("Ana Silva. Ana Silva eliminó su cuenta el 14/10");
+    expect(within(lista).getByRole("button", { name: /^Beto Techera/ })).not.toHaveTextContent("dada de baja");
   });
 });

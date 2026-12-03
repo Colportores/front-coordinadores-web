@@ -314,6 +314,8 @@ export interface MiembroEquipo {
   id: string;
   nombre: string;
   zonaNombre: string | null;
+  /** La cuenta se dio de baja y la inscripción sigue viva (HU-AUTH-013, #242): figura con el aviso «<nombre> eliminó su cuenta». */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
 }
 
 /**

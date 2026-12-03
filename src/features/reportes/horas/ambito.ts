@@ -1,4 +1,5 @@
 import type { CiudadHoras, ColportorHoras, DatosHoras } from "@/datos/reportes/contrato";
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 
 /**
  * Qué mira el reporte de la vista 32: todas las ciudades, un departamento, una ciudad o un colportor. La lista de la
@@ -112,6 +113,11 @@ export interface NodoLista {
   nombre: string;
   /** Segunda línea: «10 colportores» o «sin datos desde el 17/10». */
   detalle: string | null;
+  /**
+   * Solo en un colportor con la cuenta dada de baja (HU-AUTH-013, #242): la lista lo marca con un indicador corto y el aviso
+   * completo va en el nombre accesible; el aviso entero está en la tabla y en el título.
+   */
+  baja?: BajaDeCuenta | null;
   seleccionado: boolean;
   /** Los colportores de la ciudad elegida. */
   hijos: NodoLista[];
@@ -151,7 +157,16 @@ export function construirLista(datos: DatosHoras, resuelto: AmbitoResuelto, form
     nombre: string,
     detalle: string | null,
     hijos: NodoLista[] = [],
-  ): NodoLista => ({ clave, ambito: destino, nombre, detalle, seleccionado: mismoAmbito(ambito, destino), hijos });
+    baja: BajaDeCuenta | null = null,
+  ): NodoLista => ({
+    clave,
+    ambito: destino,
+    nombre,
+    detalle,
+    seleccionado: mismoAmbito(ambito, destino),
+    hijos,
+    ...(baja ? { baja } : {}),
+  });
 
   const ciudadAbierta = ambito.tipo === "ciudad" ? ambito.ciudadId : resuelto.colportor?.ciudad.id;
 
@@ -168,6 +183,8 @@ export function construirLista(datos: DatosHoras, resuelto: AmbitoResuelto, form
               { tipo: "colportor", colportorId: c.id },
               c.nombre,
               c.sinDatosDesde ? formatearSinDatos(c.sinDatosDesde) : null,
+              [],
+              c.cuentaDadaDeBaja ?? null,
             ),
           )
         : [],

@@ -159,6 +159,81 @@ describe("#242 · Equipo · pestaña Becas", () => {
   });
 });
 
+describe("#242 · Equipo · la cuenta dada de baja sin zona no es un pendiente", () => {
+  it("su fila no ofrece «Asignar zona» ni se pinta como pendiente, pero sí «Quitar de la campaña»", () => {
+    mostrar();
+
+    const bruno = filaDe(/^Bruno Techera/);
+    expect(within(bruno).queryByRole("link", { name: /Asignar zona/ })).not.toBeInTheDocument();
+    expect(within(bruno).getByRole("button", { name: "Quitar de la campaña a Bruno Techera" })).toBeInTheDocument();
+    expect(bruno).not.toHaveClass("bg-superficie-calida");
+    // Quien no tiene zona y tiene la cuenta viva sigue como antes.
+    expect(within(filaDe(/^Rocío Benítez/)).getByRole("link", { name: "Asignar zona a Rocío Benítez" })).toBeInTheDocument();
+    expect(filaDe(/^Rocío Benítez/)).toHaveClass("bg-superficie-calida");
+  });
+
+  it("no entra en la franja «por asignar» de las otras pestañas: solo cuenta quien tiene la cuenta viva", async () => {
+    const { usuario } = mostrar();
+    await usuario.click(screen.getByRole("button", { name: "Acompañamientos" }));
+
+    // Sin zona hay dos (Rocío y Bruno); el pendiente es solo de Rocío, que es quien tiene a quién asignarle zona.
+    expect(screen.getByText("Rocío Benítez no tiene zona asignada")).toBeInTheDocument();
+    expect(screen.queryByText(/2 colportores no tienen zona asignada/)).not.toBeInTheDocument();
+  });
+
+  it("si la única sin zona es la que dio de baja su cuenta, la franja no aparece", async () => {
+    const base = datos();
+    const { usuario } = mostrar({ ...base, colportores: base.colportores.filter((c) => c.id !== "rocio"), solicitudesPendientes: 0 });
+    await usuario.click(screen.getByRole("button", { name: "Acompañamientos" }));
+
+    expect(screen.queryByText(/no tiene zona asignada|no tienen zona asignada/)).not.toBeInTheDocument();
+  });
+});
+
+describe("#242 · Equipo · Becas de una cuenta dada de baja", () => {
+  it("no se le ofrece lo que la base rechaza: «Elegir carrera» y las opciones de beca deshabilitadas, con la línea que dice por qué", async () => {
+    const base = datos();
+    const conBeca = {
+      ...base,
+      becas: {
+        ...base.becas!,
+        porColportor: {
+          ...base.becas!.porColportor,
+          bruno: { carrera: { id: "sis", nombre: "Ingeniería en Sistemas", elegidaEl: "2026-09-01" }, apuntaA: "media" as const, meta: { libros: 120, monto: 180000 }, avance: { libros: 10, monto: 1000 } },
+        },
+      },
+    };
+    const { usuario, acciones: a } = mostrar(conBeca);
+    await usuario.click(screen.getByRole("button", { name: "Becas" }));
+
+    // Sin carrera (Lucía): el botón está, deshabilitado, y la línea lo explica.
+    const lucia = filaDe(/^Lucía Fernández/);
+    expect(within(lucia).getByText("Su cuenta está dada de baja: no se le asigna beca")).toBeInTheDocument();
+    const elegir = within(lucia).getByRole("button", { name: "Elegir carrera de Lucía Fernández" });
+    expect(elegir).toBeDisabled();
+    expect(elegir).toHaveAccessibleDescription("Su cuenta está dada de baja: no se le asigna beca");
+    await usuario.click(elegir);
+    expect(screen.queryByRole("region", { name: /Elegir la carrera de Lucía/ })).not.toBeInTheDocument();
+
+    // Con carrera (Bruno): las opciones de beca se ven y no se pueden tocar.
+    const bruno = filaDe(/^Bruno Techera/);
+    for (const nombre of ["Apuntar a media beca: Bruno Techera", "Apuntar a beca completa: Bruno Techera", "Dejar sin beca: Bruno Techera"]) {
+      expect(within(bruno).getByRole("button", { name: nombre })).toBeDisabled();
+    }
+    await usuario.click(within(bruno).getByRole("button", { name: "Apuntar a beca completa: Bruno Techera" }));
+    expect(a.asignarTipoDeBeca).not.toHaveBeenCalled();
+    expect(a.elegirCarrera).not.toHaveBeenCalled();
+  });
+
+  it("quien tiene la cuenta viva sigue como antes: «Elegir carrera» habilitado y sin la línea", async () => {
+    const { usuario } = mostrar();
+    await usuario.click(screen.getByRole("button", { name: "Becas" }));
+
+    expect(within(filaDe(/^Federico Da Rosa/)).getByRole("button", { name: "Elegir carrera de Federico Da Rosa" })).toBeEnabled();
+    expect(screen.getAllByText("Su cuenta está dada de baja: no se le asigna beca")).toHaveLength(2);
+  });
+});
+
 describe("#242 · Equipo · conteo y filtros", () => {
   it("la persona con la cuenta dada de baja cuenta en la ciudad: sigue inscripta", () => {
     mostrar();
