@@ -60,6 +60,8 @@ function monto(n: number): number {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 }
 
+const aCentavos = (n: number): number => Math.round(n * 100) / 100;
+
 const primerNombre = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -131,6 +133,13 @@ export interface DiferenciaDePedido extends DiferenciaDeRecepcion {
   llegoTardeEn: string | null;
   /** Lo que volvió a la deuda al llegar lo descontado, en pesos: el monto que guarda la base (#235) o, si la fuente no lo trae, el de lo que llegó. */
   montoVolvioALaDeuda: number;
+  /**
+   * Lo que llegó ANTES de que la coordinadora decidiera (#241, «Llegó antes»), a costo de la casa editora: lo que llegó menos lo que
+   * volvió a la deuda. Solo tiene sentido con la diferencia descontada; en las demás es 0.
+   */
+  montoLlegoAntes: number;
+  /** Lo que bajó la deuda al descontar: lo que seguía faltando en ese momento. 0 si no está descontada. */
+  montoDescontado: number;
 }
 
 export interface Solicitud {
@@ -205,7 +214,19 @@ function diferenciaDe(p: PedidoDeColportor): DiferenciaDePedido | null {
   const d = diferenciaDeRecepcion(p);
   if (!d) return null;
   const decision = p.decisionDeLaDiferencia;
-  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null, llegoTardeEn: d.unidadesLlegaronTarde > 0 ? (p.llegoTardeEn ?? null) : null, montoVolvioALaDeuda: p.montoDevueltoALaDeuda ?? d.montoLlegoTarde };
+  const estado = decision?.decision ?? "PENDIENTE";
+  const montoVolvioALaDeuda = p.montoDevueltoALaDeuda ?? d.montoLlegoTarde;
+  // Lo que llegó antes de descontar no vuelve a la deuda (nunca estuvo descontado): lo descontado es lo que seguía faltando entonces.
+  const montoLlegoAntes = estado === "DESCONTADA" ? Math.max(0, aCentavos(d.montoLlegoTarde - montoVolvioALaDeuda)) : 0;
+  return {
+    ...d,
+    estado,
+    decididaEn: decision?.decididaEn ?? null,
+    llegoTardeEn: d.unidadesLlegaronTarde > 0 ? (p.llegoTardeEn ?? null) : null,
+    montoVolvioALaDeuda,
+    montoLlegoAntes,
+    montoDescontado: estado === "DESCONTADA" ? aCentavos(d.monto - montoLlegoAntes) : 0,
+  };
 }
 
 export function construirMundo(datos: DatosDePedidos): Mundo {
@@ -483,16 +504,19 @@ export function etiquetaDe(s: Solicitud, limite: number | null): Etiqueta {
 
 /**
  * La marca de un pedido recibido al que le faltó algo (#227): «Faltan 2» mientras la coordinadora no decidió y «Esperando 2» si
- * dejó esperar lo que falta (lo que sigue sin llegar, si ya llegó una parte). Si después llegó todo, «Llegó» (#233): la diferencia
+ * dejó esperar lo que falta; los dos cuentan solo lo que sigue sin llegar, si ya llegó una parte (#233, #241). «Esperando» queda hasta
+ * que se descuente o llegue todo (#241). Si llegó todo antes de decidir, no hay marca. Si después llegó todo, «Llegó» (#233): la diferencia
  * se cerró y ya no hay nada que decidir ni esperar. Descontado (con o sin una parte que llegó tarde), ya no se marca: no queda nada
  * por hacer.
  */
 export function marcaDe(s: Solicitud): Etiqueta | null {
   const d = s.diferencia;
   if (!d) return null;
-  if (d.estado !== "PENDIENTE" && d.unidadesLlegaronTarde > 0 && d.unidadesSiguenFaltando === 0) return { texto: "Llegó", tono: "exito" };
+  const cerrada = d.unidadesLlegaronTarde > 0 && d.unidadesSiguenFaltando === 0;
+  // Llegó todo antes de que la coordinadora decidiera (#241): no queda nada por decidir ni por esperar, y tampoco hay marca.
+  if (cerrada) return d.estado === "PENDIENTE" ? null : { texto: "Llegó", tono: "exito" };
   if (d.estado === "DESCONTADA") return null;
-  return d.estado === "EN_ESPERA" ? { texto: `Esperando ${d.unidadesSiguenFaltando}`, tono: "info" } : { texto: `Faltan ${d.unidadesFaltan}`, tono: "alerta" };
+  return d.estado === "EN_ESPERA" ? { texto: `Esperando ${d.unidadesSiguenFaltando}`, tono: "info" } : { texto: `Faltan ${d.unidadesSiguenFaltando}`, tono: "alerta" };
 }
 
 export interface Fila {
@@ -591,8 +615,15 @@ export interface DiferenciaDelDetalle {
   resumen: string;
   /** Una por producto al que le faltó algo. */
   lineas: string[];
-  /** Qué pasa con cada botón mientras está sin decidir; lo que se decidió, después. */
+  /** Qué pasa con cada botón mientras se puede decidir; lo que se decidió, después. */
   nota: string;
+  /**
+   * Se ofrece «Descontar lo que no llegó»: sin decidir o esperando, y todavía falta algo por llegar (#241, «Esperar fijo»). Un
+   * pedido descontado, o al que ya le llegó todo, no ofrece nada.
+   */
+  puedeDescontar: boolean;
+  /** Se ofrece «Esperar»: solo mientras no se decidió; un pedido que ya espera no lo vuelve a ofrecer. */
+  puedeEsperar: boolean;
   /** Lo que dice el paso de confirmar «Descontar lo que no llegó» (cuánto baja la deuda, y que queda registrado). */
   confirmacion: string;
   nombreDescontar: string;
@@ -728,6 +759,10 @@ function notaDeEstado(s: Solicitud): string | null {
 
 const textoUnidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
+/** ¿Se puede decidir algo sobre lo que no llegó? Sin decidir o esperando, y mientras falte algo por llegar (#241). */
+export const sePuedeDescontar = (s: Solicitud): boolean =>
+  s.diferencia !== null && s.diferencia.estado !== "DESCONTADA" && s.diferencia.unidadesSiguenFaltando > 0;
+
 function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
   const d = s.diferencia;
   if (!d || !s.pedido) return null;
@@ -737,31 +772,50 @@ function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
   const el = fecha === "" ? "" : ` el ${fecha}`;
   const delDia = fecha === "" ? "" : ` del ${fecha}`;
   const no = d.unidadesFaltan === 1 ? "No llegó" : "No llegaron";
-  const tarde = d.estado !== "PENDIENTE" && d.unidadesLlegaronTarde > 0;
-  const cerrada = tarde && d.unidadesSiguenFaltando === 0;
+  // Algo llegó después de lo que no llegó (#233), antes o después de decidir (#241, «Llegó antes»).
+  const llegoAlgo = d.unidadesLlegaronTarde > 0;
+  const cerrada = llegoAlgo && d.unidadesSiguenFaltando === 0;
+  const sinDecidir = d.estado === "PENDIENTE";
+  // Una vez decidida se cuenta como lo que llegó tarde; sin decidir, solo si no queda nada por decidir.
+  const tarde = llegoAlgo && (!sinDecidir || cerrada);
+  const puedeDescontar = sePuedeDescontar(s);
   const resumenOriginal = `${nombre} confirmó que le llegaron ${d.unidadesRecibidas} de las ${textoUnidades(d.unidadesAutorizadas)} que autorizaste. ${no} ${textoUnidades(d.unidadesFaltan)}, por ${money(d.monto)}.`;
+  const dia = d.llegoTardeEn ? diaYMesDeInstante(d.llegoTardeEn) : "";
+  const llego = dia === "" ? "" : ` el ${dia}`;
   let resumen = resumenOriginal;
   let nota: string;
   if (tarde) {
     // Lo que llegó después (#233): la colportora lo confirma desde su teléfono; en el panel solo se ve cómo quedó la diferencia.
-    const dia = d.llegoTardeEn ? diaYMesDeInstante(d.llegoTardeEn) : "";
-    const llego = dia === "" ? "" : ` el ${dia}`;
     const descontada = d.estado === "DESCONTADA";
+    const antesDeDecidir = sinDecidir ? " antes de que decidieras" : "";
     resumen = cerrada
-      ? `Llegó${llego} lo que faltaba: ${nombre} confirmó ${textoUnidades(d.unidadesLlegaronTarde)}, por ${money(d.montoLlegoTarde)}. ${resumenOriginal}`
+      ? `Llegó${llego} lo que faltaba${antesDeDecidir}: ${nombre} confirmó ${textoUnidades(d.unidadesLlegaronTarde)}, por ${money(d.montoLlegoTarde)}. ${resumenOriginal}`
       : `Llegó una parte${llego}: ${nombre} confirmó ${d.unidadesLlegaronTarde} de las ${textoUnidades(d.unidadesFaltan)} que no habían llegado. Siguen faltando ${textoUnidades(d.unidadesSiguenFaltando)}, por ${money(d.montoSigueFaltando)}. ${resumenOriginal}`;
-    if (descontada) {
-      nota = cerrada
-        ? `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento.`
-        : `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar una parte, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento. Lo que sigue faltando (${money(d.montoSigueFaltando)}) queda descontado.`;
+    if (sinDecidir) {
+      nota = `La deuda de ${nombre} no cambia: ya estaba cargada y no queda nada por decidir.`;
+    } else if (descontada) {
+      // Lo que llegó antes de descontar no vuelve a la deuda (nunca se descontó); lo que llegó después, sí, con su propio movimiento.
+      const antes = d.montoLlegoAntes > 0 ? ` Lo que llegó antes de descontar (${money(d.montoLlegoAntes)}) no se descontó.` : "";
+      if (d.montoVolvioALaDeuda <= 0) {
+        nota = `Descontaste ${money(d.montoDescontado)} de la deuda de ${nombre}${el}: solo lo que seguía faltando.${antes} Quedó en el registro.`;
+      } else {
+        nota = cerrada
+          ? `El descuento de ${money(d.montoDescontado)}${delDia} sigue en el registro. Al llegar, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento.${antes}`
+          : `El descuento de ${money(d.montoDescontado)}${delDia} sigue en el registro. Al llegar una parte, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento. Lo que sigue faltando (${money(d.montoSigueFaltando)}) queda descontado.${antes}`;
+      }
     } else {
       nota = cerrada
         ? `Lo que dejaste esperando${el} ya llegó. La deuda de ${nombre} no cambia: ya estaba cargada.`
-        : `Seguís esperando lo que falta (${textoUnidades(d.unidadesSiguenFaltando)})${el ? `, como dejaste${el}` : ""}. La deuda de ${nombre} sigue como estaba.`;
+        : `Seguís esperando lo que falta (${textoUnidades(d.unidadesSiguenFaltando)})${el ? `, como dejaste${el}` : ""}. La deuda de ${nombre} sigue como estaba. Si no llega, podés descontar lo que sigue faltando (${money(d.montoSigueFaltando)}).`;
     }
-  } else if (d.estado === "DESCONTADA") nota = `Descontaste ${money(d.monto)} de la deuda de ${nombre}${el}. Quedó en el registro.`;
-  else if (d.estado === "EN_ESPERA") nota = `Dejaste el pedido esperando lo que falta por llegar (${textoUnidades(d.unidadesFaltan)})${el}. La deuda de ${nombre} sigue como estaba.`;
-  else nota = `La deuda de ${nombre} no cambia sola: «Descontar lo que no llegó» la baja en ${money(d.monto)}; «Esperar» deja el pedido con lo que falta por llegar y la deuda como está.`;
+  } else if (d.estado === "DESCONTADA") nota = `Descontaste ${money(d.montoDescontado)} de la deuda de ${nombre}${el}. Quedó en el registro.`;
+  else if (d.estado === "EN_ESPERA") nota = `Dejaste el pedido esperando lo que falta por llegar (${textoUnidades(d.unidadesFaltan)})${el}. La deuda de ${nombre} sigue como estaba. Si no llega, podés descontarlo de la deuda.`;
+  else if (llegoAlgo) {
+    // Llegó una parte antes de decidir (#241): se decide solo sobre lo que sigue faltando.
+    resumen = `${nombre} confirmó que le llegaron ${d.unidadesRecibidas} de las ${textoUnidades(d.unidadesAutorizadas)} que autorizaste y después ${d.unidadesLlegaronTarde} de las ${textoUnidades(d.unidadesFaltan)} que no habían llegado${llego}. Siguen sin llegar ${textoUnidades(d.unidadesSiguenFaltando)}, por ${money(d.montoSigueFaltando)}.`;
+    nota = `La deuda de ${nombre} no cambia sola: «Descontar lo que no llegó» la baja en ${money(d.montoSigueFaltando)}, solo por lo que sigue faltando; «Esperar» deja el pedido con lo que falta por llegar y la deuda como está.`;
+  } else nota = `La deuda de ${nombre} no cambia sola: «Descontar lo que no llegó» la baja en ${money(d.monto)}; «Esperar» deja el pedido con lo que falta por llegar y la deuda como está.`;
+  const quedaLaDeuda = Math.max(0, deuda - d.montoSigueFaltando);
   return {
     estado: d.estado,
     nombre: tarde ? "Lo que llegó tarde" : "Lo que no llegó",
@@ -770,11 +824,15 @@ function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
     resumen,
     lineas: d.lineas.map((l) => {
       const base = `${l.nombre}: llegaron ${l.recibida} de ${l.autorizada}`;
-      if (!tarde || l.llegaronTarde === 0) return `${base} · faltan ${l.faltan} · ${money(l.monto)}`;
+      if (!llegoAlgo || l.llegaronTarde === 0) return `${base} · faltan ${l.faltan} · ${money(l.monto)}`;
       return l.siguenFaltando === 0 ? `${base} · después llegaron ${l.llegaronTarde} · ya llegó todo` : `${base} · después llegaron ${l.llegaronTarde} · siguen faltando ${l.siguenFaltando}`;
     }),
     nota,
-    confirmacion: `La deuda de ${nombre} baja de ${money(deuda)} a ${money(Math.max(0, deuda - d.monto))} y queda en el registro con tu nombre y la fecha. Después no se cambia.`,
+    puedeDescontar,
+    puedeEsperar: puedeDescontar && sinDecidir,
+    confirmacion: llegoAlgo
+      ? `La deuda de ${nombre} baja de ${money(deuda)} a ${money(quedaLaDeuda)}: se descuenta solo lo que sigue faltando (${textoUnidades(d.unidadesSiguenFaltando)}) y queda en el registro con tu nombre y la fecha. Después no se cambia.`
+      : `La deuda de ${nombre} baja de ${money(deuda)} a ${money(quedaLaDeuda)} y queda en el registro con tu nombre y la fecha. Después no se cambia.`,
     nombreDescontar: `Descontar lo que no llegó del pedido ${s.numero} de ${s.colportor}`,
     nombreEsperar: `Esperar lo que falta del pedido ${s.numero} de ${s.colportor}`,
   };
@@ -1077,17 +1135,40 @@ export function nombreDeDeshacer(s: Solicitud, accion: "autorizar" | "rechazar")
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * Los datos después de que el servidor aceptó la decisión sobre lo que no llegó. Un pedido que ya tiene una decisión no se vuelve a
- * tocar (no se cambia). «Descontar» baja la deuda de la colportora en todas las cuentas que la muestran, por lo que el servidor
+ * Los datos después de que el servidor aceptó la decisión sobre lo que no llegó. Un pedido descontado no se vuelve a tocar; uno en
+ * espera puede pasar a descontado (#241). «Descontar» baja la deuda de la colportora en todas las cuentas que la muestran, por lo que el servidor
  * dice que descontó (la deuda no baja de cero); «esperar» no la mueve.
  */
 export function aplicarDiferenciaDecidida(datos: DatosDePedidos, r: DiferenciaResuelta): DatosDePedidos {
-  const pedido = datos.pedidos.find((p) => p.id === r.pedidoId && p.estado === "RECIBIDO" && !p.decisionDeLaDiferencia);
+  const pedido = datos.pedidos.find((p) => p.id === r.pedidoId && p.estado === "RECIBIDO");
   if (!pedido) return datos;
+  // Solo «descontar» es definitivo (#241): un pedido en espera puede pasar a descontado; uno descontado, o ya en espera, no cambia.
+  const previa = pedido.decisionDeLaDiferencia?.decision;
+  if (previa === "DESCONTADA" || (previa === "EN_ESPERA" && r.decision === "EN_ESPERA")) return datos;
   const decidido: PedidoDeColportor[] = datos.pedidos.map((p) =>
-    p === pedido ? { ...p, decisionDeLaDiferencia: { decision: r.decision, decididaEn: r.decididaEn } } : p,
+    p === pedido
+      ? {
+          ...p,
+          decisionDeLaDiferencia: { decision: r.decision, decididaEn: r.decididaEn },
+          // Lo que llegó hasta ahora llegó antes de descontar: nada volvió a la deuda.
+          ...(r.decision === "DESCONTADA" ? { montoDevueltoALaDeuda: 0 } : {}),
+        }
+      : p,
   );
   return { ...datos, pedidos: conDeudaDe(decidido, pedido.colportorId, -monto(r.montoDescontado)) };
+}
+
+/**
+ * Los datos con un pedido que se volvió a leer de la base (#241: otra coordinadora ya había decidido lo que no llegó). Reemplaza el
+ * pedido y pone la deuda que trae en las demás cuentas del mismo colportor, que quedaron con la de antes. Un pedido que ya no está
+ * en la lista no se agrega.
+ */
+export function aplicarPedidoLeido(datos: DatosDePedidos, leido: PedidoDeColportor): DatosDePedidos {
+  const previo = datos.pedidos.find((p) => p.id === leido.id);
+  if (!previo) return datos;
+  const reemplazado = datos.pedidos.map((p) => (p === previo ? leido : p));
+  const otros = reemplazado.map((p) => (p === leido ? p : p.colportorId === leido.colportorId ? { ...p, cuenta: { ...p.cuenta, deuda: leido.cuenta.deuda } } : p));
+  return { ...datos, pedidos: otros };
 }
 
 /** El aviso de lo que se acaba de decidir: qué pasó y cómo queda. */

@@ -48,6 +48,13 @@ export function crearAccionesPedidos(): AccionesPedidos {
       const d = decision as unknown as Partial<Record<string, unknown>> | null | undefined;
       return decidir({ pedidoId: d?.pedidoId as string, accion: d?.accion as "descontar" });
     },
+    async releerPedido(pedidoId) {
+      "use server";
+      const releer = conectadas().releerPedido;
+      if (!releer) throw new Error("La fuente no puede volver a leer un pedido.");
+      // Del navegador solo pasa el id del pedido.
+      return releer(typeof pedidoId === "string" ? pedidoId : "");
+    },
     async editarLimite(limite, campaniaId) {
       "use server";
       const editar = conectadas().editarLimite;

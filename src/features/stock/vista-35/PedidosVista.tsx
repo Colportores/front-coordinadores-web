@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AccionNoDisponible } from "@/components/AccionNoDisponible";
 import { useValidacionesDiferidas } from "@/features/cuentas/vista-29/useValidacionesDiferidas";
-import type { AccionesPedidos, CantidadAutorizada, DatosDePedidos, DiferenciaResuelta, ResultadoDeAccion, SolicitudResuelta } from "@/datos/stock/pedidos";
+import type { AccionesPedidos, CantidadAutorizada, DatosDePedidos, DiferenciaResuelta, PedidoDeColportor, ResultadoDeAccion, SolicitudResuelta } from "@/datos/stock/pedidos";
 import { mensajeSinConexion } from "@/lib/mensajes";
 import { cn } from "@/lib/utils";
 import { registrarEnvio } from "@/shell/trabajo-pendiente";
@@ -18,6 +18,8 @@ import {
   AMBITO_TODAS,
   acotarCantidad,
   aplicarDiferenciaDecidida,
+  aplicarPedidoLeido,
+  sePuedeDescontar,
   aplicarResolucionConEfecto,
   cantidadesAutorizadas,
   cantidadesPedidas,
@@ -52,6 +54,8 @@ interface Aviso {
   id: number;
   tipo: "exito" | "error" | "info";
   texto: string;
+  /** Un aviso de éxito con clave reemplaza al anterior de la misma clave (lo que se decide de un pedido no se apila contradiciéndose, #241). */
+  clave?: string;
 }
 
 /**
@@ -168,11 +172,11 @@ export function PedidosVista({
     if (conFoco) focoPendiente.current = `pestana-${destino}`;
   };
 
-  const avisar = useCallback((tipo: Aviso["tipo"], texto: string) => {
+  const avisar = useCallback((tipo: Aviso["tipo"], texto: string, clave?: string) => {
     numeroDeAviso.current += 1;
-    const nuevo = { id: numeroDeAviso.current, tipo, texto };
+    const nuevo: Aviso = { id: numeroDeAviso.current, tipo, texto, ...(clave === undefined ? {} : { clave }) };
     setAvisos((previos) => {
-      const todos = [...previos, nuevo];
+      const todos = [...(clave === undefined || tipo !== "exito" ? previos : previos.filter((a) => !(a.tipo === "exito" && a.clave === clave))), nuevo];
       while (todos.length > MAXIMO_DE_AVISOS) {
         const i = todos.findIndex((a) => a.tipo === "exito");
         todos.splice(i >= 0 ? i : 0, 1);
@@ -328,7 +332,8 @@ export function PedidosVista({
   const decidirDiferencia = (s: Solicitud, accion: "descontar" | "esperar") => {
     const decidir = acciones.decidirDiferencia;
     const pedidoId = s.pedido?.id;
-    if (!decidir || pedidoId === undefined || s.diferencia?.estado !== "PENDIENTE" || diferenciasEnCamino.current.has(pedidoId)) return;
+    // Sin decidir se puede descontar o esperar; esperando, solo descontar lo que sigue faltando (#241). Un pedido descontado no se toca.
+    if (!decidir || pedidoId === undefined || !sePuedeDescontar(s) || (accion === "esperar" && s.diferencia?.estado !== "PENDIENTE") || diferenciasEnCamino.current.has(pedidoId)) return;
     diferenciasEnCamino.current.add(pedidoId);
     setGuardandoDiferencia(new Set(diferenciasEnCamino.current));
     const quehacer = accion === "descontar" ? `descontar lo que no llegó del pedido ${s.numero}` : `dejar esperando el pedido ${s.numero}`;
@@ -338,6 +343,26 @@ export function PedidosVista({
         resultado = await decidir({ pedidoId, accion });
       } catch {
         resultado = { ok: false, causa: "sin-conexion" };
+      }
+      if (!resultado.ok && resultado.yaDecidido) {
+        // Otra coordinadora ya había decidido (PE009, #241): no se ofrece lo que ya no se puede. Se cierra la confirmación y se vuelve a
+        // leer el pedido para mostrarlo como quedó; si no se puede, el aviso pide recargar la lista.
+        setDescontando((previos) => {
+          const siguientes = new Set(previos);
+          siguientes.delete(s.clave);
+          return siguientes;
+        });
+        let leido: PedidoDeColportor | null = null;
+        try {
+          const releido = await acciones.releerPedido?.(pedidoId);
+          if (releido?.ok) leido = releido.valor;
+        } catch {
+          leido = null;
+        }
+        if (leido) setDatos((previos) => aplicarPedidoLeido(previos, leido));
+        avisar("error", `${mensajeDeFalla(resultado, quehacer)}${leido ? "" : " Recargá la lista para verlo."}`);
+        focoPendiente.current = "detalle";
+        return;
       }
       if (!resultado.ok) {
         // Un rechazo con el texto de la base se dice tal cual (puede ser «otra persona ya lo decidió»); una falla de red aclara que sigue igual.
@@ -352,7 +377,8 @@ export function PedidosVista({
         siguientes.delete(s.clave);
         return siguientes;
       });
-      avisar("exito", textoDeDiferenciaDecidida(s, r));
+      // Lo que se decide de un pedido reemplaza al aviso anterior del mismo pedido («queda esperando» y después «Descontaste»).
+      avisar("exito", textoDeDiferenciaDecidida(s, r), `diferencia:${pedidoId}`);
       focoPendiente.current = "detalle";
     })().finally(() => {
       diferenciasEnCamino.current.delete(pedidoId);

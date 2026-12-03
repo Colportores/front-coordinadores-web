@@ -199,13 +199,14 @@ describe("QA #237 · la vista con lo que lee de la base", () => {
     expect(t).not.toMatch(/\b7 unidades/);
   });
 
-  it("sin decisión de la coordinadora no se afirma que llegó nada, aunque la línea traiga cantidad tarde", async () => {
+  it("sin decisión de la coordinadora, lo que llegó antes cuenta (#241, «Llegó antes»): «Faltan» dice solo lo que sigue faltando", async () => {
     await montar({ faltante_decision: null, monto_descontado: null, monto_devuelto: null, monto_llegado_tarde: null }, [lineaA, lineaB]);
     await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
-    expect(screen.getByRole("button", { name: /^#231,/ })).toHaveAccessibleName(/Faltan 3$/);
+    expect(screen.getByRole("button", { name: /^#231,/ })).toHaveAccessibleName(/Faltan 2$/);
     await tocar(screen.getByRole("button", { name: /^#231,/ }));
     expect(screen.queryByRole("region", { name: "Lo que llegó tarde" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Lo que no llegó" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Descontar lo que no llegó/ })).toBeInTheDocument();
   });
 
   it("nada de lo que llegó tarde se filtra a un texto con datos personales ajenos a la cuenta (solo el primer nombre)", async () => {

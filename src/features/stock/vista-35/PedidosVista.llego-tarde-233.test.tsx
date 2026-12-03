@@ -119,13 +119,14 @@ describe("estaba descontada: el descuento no se borra", () => {
 });
 
 describe("casos límite", () => {
-  it("sin una decisión de la coordinadora no se afirma nada: sigue «Faltan 2» con sus dos salidas", async () => {
-    montar({ decision: null, tarde: 2 });
+  it("sin decisión y sin nada que llegó, sigue «Faltan 2» con sus dos salidas", async () => {
+    montar({ decision: null, tarde: null });
     await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
     expect(fila210()).toHaveAccessibleName(/Recibido, Faltan 2$/);
     await tocar(fila210());
     expect(within(bloque("Lo que no llegó")).getByText("LO QUE NO LLEGÓ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Descontar lo que no llegó del pedido #210/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Esperar lo que falta del pedido #210/ })).toBeInTheDocument();
   });
 
   it("lo que llegó tarde no pasa de lo que faltó, y un dato en cero o vacío no cambia nada", async () => {

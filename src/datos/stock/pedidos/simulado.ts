@@ -191,7 +191,7 @@ export const fuentePedidosSimulada: FuenteDatosPedidos = {
  * serán las RPC de la bandeja (backend-supabase#104), con las mismas respuestas.
  */
 export function crearAccionesSimuladas(datos?: DatosDePedidos): AccionesPedidos {
-  // Lo que ya se decidió sobre lo que no llegó: se decide una sola vez por pedido y no se cambia.
+  // Lo que ya se decidió sobre lo que no llegó: «descontar» es definitivo; «esperar» puede pasar a «descontar» (#241).
   const diferenciasDecididas = new Map<string, DecisionDeLaDiferencia>();
   for (const p of datos?.pedidos ?? []) if (p.decisionDeLaDiferencia) diferenciasDecididas.set(p.id, p.decisionDeLaDiferencia.decision);
   return {
@@ -201,12 +201,18 @@ export function crearAccionesSimuladas(datos?: DatosDePedidos): AccionesPedidos 
       if (accion !== "descontar" && accion !== "esperar") return { ok: false, causa: "rechazado", mensaje: "Elegí si descontás o esperás lo que no llegó." };
       const diferencia = diferenciaDeRecepcion(pedido);
       if (!diferencia) return { ok: false, causa: "rechazado", mensaje: "Este pedido no tiene nada que no haya llegado." };
-      if (diferenciasDecididas.has(pedidoId)) {
-        return { ok: false, causa: "rechazado", mensaje: "Ya se decidió qué pasa con lo que no llegó de este pedido. Actualizá la página para verlo." };
+      const previa = diferenciasDecididas.get(pedidoId);
+      // Solo «descontar» es definitivo: un pedido en espera puede pasar a descontar (#241); uno descontado o ya en espera no se vuelve a decidir.
+      if (previa === "DESCONTADA" || (previa === "EN_ESPERA" && accion === "esperar")) {
+        return { ok: false, causa: "rechazado", yaDecidido: true, mensaje: "Ya se decidió qué pasa con lo que no llegó de este pedido." };
+      }
+      if (diferencia.unidadesSiguenFaltando === 0) {
+        return { ok: false, causa: "rechazado", mensaje: "A este pedido no le falta nada: llegó todo lo autorizado, así que no hay nada que descontar ni esperar." };
       }
       const decision: DecisionDeLaDiferencia = accion === "descontar" ? "DESCONTADA" : "EN_ESPERA";
       diferenciasDecididas.set(pedidoId, decision);
-      return { ok: true, valor: { pedidoId, decision, decididaEn: new Date().toISOString(), montoDescontado: accion === "descontar" ? diferencia.monto : 0 } };
+      // Se descuenta solo lo que sigue faltando (lo que llegó antes o esperando no se descuenta).
+      return { ok: true, valor: { pedidoId, decision, decididaEn: new Date().toISOString(), montoDescontado: accion === "descontar" ? diferencia.montoSigueFaltando : 0 } };
     },
     async decidir(decision) {
       const esPedido = decision.tipo === "pedido";

@@ -15,7 +15,7 @@ export interface LineaConDiferencia {
   faltan: number;
   /** Lo que valen las unidades que faltan, en pesos. */
   monto: number;
-  /** De las que faltaron, las que llegaron después (#233); 0 si no llegó nada o no se había decidido. */
+  /** De las que faltaron, las que llegaron después (#233), antes o después de decidir (#241); 0 si no llegó nada. */
   llegaronTarde: number;
   /** Las que siguen sin llegar: `faltan - llegaronTarde`. */
   siguenFaltando: number;
@@ -27,10 +27,10 @@ export interface DiferenciaDeRecepcion {
   /** Entre las líneas con dato de recepción. */
   unidadesAutorizadas: number;
   unidadesRecibidas: number;
-  /** Lo que no llegó al confirmar la recepción, sin contar lo que llegó después: es sobre lo que se decidió. */
+  /** Lo que no llegó al confirmar la recepción, sin contar lo que llegó después. */
   unidadesFaltan: number;
   monto: number;
-  /** Lo que llegó después de lo que no llegó (#233), a costo de la casa editora; solo cuenta si la coordinadora ya decidió. */
+  /** Lo que llegó después de lo que no llegó (#233), a costo de la casa editora, haya decidido o no la coordinadora (#241). */
   unidadesLlegaronTarde: number;
   montoLlegoTarde: number;
   /** Lo que sigue sin llegar; 0 = la diferencia se cerró. */
@@ -50,8 +50,8 @@ const entero = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.floor(
 export function diferenciaDeRecepcion(pedido: PedidoDeColportor): DiferenciaDeRecepcion | null {
   if (pedido.estado !== "RECIBIDO") return null;
   const lineas: LineaConDiferencia[] = [];
-  // La segunda recepción solo existe sobre una diferencia ya decidida (esperar o descontar): sin decisión no se afirma.
-  const decidida = pedido.decisionDeLaDiferencia != null;
+  // La segunda recepción cuenta decida o no la coordinadora: si llegó antes de decidir («Llegó antes», #241), lo que se decide después
+  // es solo lo que sigue faltando.
   let conDato = 0;
   let unidadesAutorizadas = 0;
   let unidadesRecibidas = 0;
@@ -69,7 +69,7 @@ export function diferenciaDeRecepcion(pedido: PedidoDeColportor): DiferenciaDeRe
       // Al centavo, como la base (`monto_faltante` = Σ faltan × precio_unitario en centavos): un costo de $U 140,50 no se redondea.
       const costo = Number.isFinite(l.costoUnitario) && l.costoUnitario > 0 ? l.costoUnitario : 0;
       // Lo que llegó tarde: entero, nunca más de lo que faltó en esta línea.
-      const llegaronTarde = decidida ? Math.min(entero(l.cantidadLlegadaTarde ?? 0), faltan) : 0;
+      const llegaronTarde = Math.min(entero(l.cantidadLlegadaTarde ?? 0), faltan);
       montoTarde += llegaronTarde * costo;
       lineas.push({ nombre: l.nombre, autorizada, recibida, faltan, monto: aCentavos(faltan * costo), llegaronTarde, siguenFaltando: faltan - llegaronTarde });
     }

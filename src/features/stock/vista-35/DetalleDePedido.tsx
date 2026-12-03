@@ -54,10 +54,12 @@ export interface ControlesDeLaDiferencia {
 /**
  * Lo que no llegó de un pedido recibido (#227): cuánto faltó, con su monto (sin datos de clientes) y, mientras no se decidió, las
  * dos salidas de la coordinadora. «Descontar lo que no llegó» pide confirmar en el mismo lugar (baja la deuda y no se cambia);
- * «Esperar» deja el pedido con lo pendiente de llegar.
+ * «Esperar» deja el pedido con lo pendiente de llegar. «Esperar» no es definitivo (#241): con el pedido en espera, mientras no
+ * llegue todo, sigue ofreciendo «Descontar lo que no llegó» (solo lo que sigue faltando) con la misma confirmación.
  */
 function BloqueDeLaDiferencia({ diferencia, controles }: { diferencia: NonNullable<Detalle["diferencia"]>; controles: ControlesDeLaDiferencia }) {
-  const sinDecidir = diferencia.estado === "PENDIENTE";
+  const sinDecidir = diferencia.estado === "PENDIENTE" && diferencia.puedeDescontar;
+  const puedeDescontar = diferencia.puedeDescontar;
   const apagado = controles.guardando;
   const esc = (evento: KeyboardEvent) => {
     if (evento.key === "Escape" && controles.confirmando && !controles.guardando) {
@@ -83,7 +85,7 @@ function BloqueDeLaDiferencia({ diferencia, controles }: { diferencia: NonNullab
         ))}
       </ul>
       <p className="text-mini wrap-anywhere text-pretty text-tinta-2">{diferencia.nota}</p>
-      {sinDecidir && !controles.confirmando && (
+      {puedeDescontar && !controles.confirmando && (
         <div className="flex flex-wrap items-center gap-2">
           {controles.disponible ? (
             <>
@@ -99,32 +101,36 @@ function BloqueDeLaDiferencia({ diferencia, controles }: { diferencia: NonNullab
               >
                 Descontar lo que no llegó
               </button>
-              <button
-                type="button"
-                data-foco="esperar"
-                aria-label={diferencia.nombreEsperar}
-                aria-disabled={apagado}
-                onClick={() => {
-                  if (!apagado) controles.alEsperar();
-                }}
-                className={cn(BOTON, "border-borde bg-superficie text-tinta-2")}
-              >
-                Esperar
-              </button>
+              {diferencia.puedeEsperar && (
+                <button
+                  type="button"
+                  data-foco="esperar"
+                  aria-label={diferencia.nombreEsperar}
+                  aria-disabled={apagado}
+                  onClick={() => {
+                    if (!apagado) controles.alEsperar();
+                  }}
+                  className={cn(BOTON, "border-borde bg-superficie text-tinta-2")}
+                >
+                  Esperar
+                </button>
+              )}
             </>
           ) : (
             <>
               <AccionNoDisponible className={cn(BOTON, "border-marca bg-marca text-superficie")} aria-label={diferencia.nombreDescontar}>
                 Descontar lo que no llegó
               </AccionNoDisponible>
-              <AccionNoDisponible className={cn(BOTON, "border-borde bg-superficie text-tinta-2")} aria-label={diferencia.nombreEsperar}>
-                Esperar
-              </AccionNoDisponible>
+              {diferencia.puedeEsperar && (
+                <AccionNoDisponible className={cn(BOTON, "border-borde bg-superficie text-tinta-2")} aria-label={diferencia.nombreEsperar}>
+                  Esperar
+                </AccionNoDisponible>
+              )}
             </>
           )}
         </div>
       )}
-      {sinDecidir && controles.confirmando && (
+      {puedeDescontar && controles.confirmando && (
         <div className="flex flex-col gap-2 rounded-control border border-borde bg-superficie p-3">
           <p className="text-chico text-pretty wrap-anywhere text-tinta">{diferencia.confirmacion}</p>
           <div className="flex justify-end gap-2.5">

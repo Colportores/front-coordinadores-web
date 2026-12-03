@@ -216,7 +216,9 @@ describe("«Esperar»", () => {
     expect(fila210()).toHaveAccessibleName(/Recibido, Esperando 2$/);
     expect(screen.getByText("$U 16.900")).toBeInTheDocument();
     expect(within(bloque()).getByText(/Dejaste el pedido esperando lo que falta por llegar \(2 unidades\)/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    // «Esperar» no es definitivo (#241): sigue ofreciendo descontar, y ya no ofrece esperar.
+    expect(screen.getByRole("button", { name: /^Descontar lo que no llegó/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Esperar lo que falta/ })).not.toBeInTheDocument();
   });
 
   it("el doble toque manda una sola vez; si falla, «Esperar» vuelve a estar disponible", async () => {
