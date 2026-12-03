@@ -227,7 +227,18 @@ export interface SolicitudResuelta {
 /** Por qué no se pudo guardar: sin conexión (se reintenta igual) o rechazado por el servidor (trae su texto). */
 export type CausaDeFalla = "sin-conexion" | "rechazado";
 
-export type ResultadoDeAccion<T> = { ok: true; valor: T } | { ok: false; causa: CausaDeFalla; mensaje?: string };
+export type ResultadoDeAccion<T> =
+  | { ok: true; valor: T }
+  | {
+      ok: false;
+      causa: CausaDeFalla;
+      mensaje?: string;
+      /**
+       * Lo que no llegó de este pedido ya estaba decidido por otra persona (la base dice `PE009`, #241): la vista cierra la
+       * confirmación y, si la fuente puede (`releerPedido`), vuelve a leer el pedido para mostrarlo como quedó.
+       */
+      yaDecidido?: boolean;
+    };
 
 /** La decisión sobre lo que no llegó de un pedido recibido: descontarlo de la deuda o esperar lo que falta. */
 export interface DecisionDeDiferencia {
@@ -261,4 +272,9 @@ export interface AccionesPedidos {
    * los botones como acciones no disponibles.
    */
   decidirDiferencia?(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>>;
+  /**
+   * Vuelve a leer UN pedido de la base (#241): lo usa la vista cuando otra coordinadora ya decidió lo que no llegó (`yaDecidido`),
+   * para mostrarlo como quedó sin recargar toda la lista. Si la fuente no la trae, la vista pide recargar la lista.
+   */
+  releerPedido?(pedidoId: string): Promise<ResultadoDeAccion<PedidoDeColportor>>;
 }

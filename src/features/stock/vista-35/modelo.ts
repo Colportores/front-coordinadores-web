@@ -1158,6 +1158,19 @@ export function aplicarDiferenciaDecidida(datos: DatosDePedidos, r: DiferenciaRe
   return { ...datos, pedidos: conDeudaDe(decidido, pedido.colportorId, -monto(r.montoDescontado)) };
 }
 
+/**
+ * Los datos con un pedido que se volvió a leer de la base (#241: otra coordinadora ya había decidido lo que no llegó). Reemplaza el
+ * pedido y pone la deuda que trae en las demás cuentas del mismo colportor, que quedaron con la de antes. Un pedido que ya no está
+ * en la lista no se agrega.
+ */
+export function aplicarPedidoLeido(datos: DatosDePedidos, leido: PedidoDeColportor): DatosDePedidos {
+  const previo = datos.pedidos.find((p) => p.id === leido.id);
+  if (!previo) return datos;
+  const reemplazado = datos.pedidos.map((p) => (p === previo ? leido : p));
+  const otros = reemplazado.map((p) => (p === leido ? p : p.colportorId === leido.colportorId ? { ...p, cuenta: { ...p.cuenta, deuda: leido.cuenta.deuda } } : p));
+  return { ...datos, pedidos: otros };
+}
+
 /** El aviso de lo que se acaba de decidir: qué pasó y cómo queda. */
 export function textoDeDiferenciaDecidida(s: Solicitud, r: DiferenciaResuelta): string {
   const nombre = primerNombre(s.colportor);

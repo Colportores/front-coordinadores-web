@@ -204,7 +204,7 @@ export function crearAccionesSimuladas(datos?: DatosDePedidos): AccionesPedidos 
       const previa = diferenciasDecididas.get(pedidoId);
       // Solo «descontar» es definitivo: un pedido en espera puede pasar a descontar (#241); uno descontado o ya en espera no se vuelve a decidir.
       if (previa === "DESCONTADA" || (previa === "EN_ESPERA" && accion === "esperar")) {
-        return { ok: false, causa: "rechazado", mensaje: "Ya se decidió qué pasa con lo que no llegó de este pedido. Actualizá la página para verlo." };
+        return { ok: false, causa: "rechazado", yaDecidido: true, mensaje: "Ya se decidió qué pasa con lo que no llegó de este pedido." };
       }
       if (diferencia.unidadesSiguenFaltando === 0) {
         return { ok: false, causa: "rechazado", mensaje: "A este pedido no le falta nada: llegó todo lo autorizado, así que no hay nada que descontar ni esperar." };

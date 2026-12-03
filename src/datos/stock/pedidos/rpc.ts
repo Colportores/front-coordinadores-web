@@ -411,7 +411,8 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
       if (!fila) throw new RespuestaInesperada(rpc, "no devolvió ninguna fila");
       return { fila };
     } catch (error) {
-      if (esRechazo(error)) return rechazada(textoDelRechazo(error, alternativa));
+      // PE009: lo que no llegó ya se descontó (otra coordinadora): la vista lo vuelve a leer (#241).
+      if (esRechazo(error)) return { ...rechazada(textoDelRechazo(error, alternativa)), ...(error.codigo === "PE009" ? { yaDecidido: true } : {}) };
       if (esSesionVencidaDeLaBase(error)) return rechazada(MENSAJE_SESION_VENCIDA);
       throw error;
     }
@@ -486,6 +487,21 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
           montoDescontado: pesosONulo(rpc, respuesta.fila, "monto_descontado") ?? 0,
         },
       };
+    },
+
+    async releerPedido(pedidoId: string): Promise<ResultadoDeAccion<PedidoDeColportor>> {
+      if (typeof pedidoId !== "string" || !UUID.test(pedidoId)) return rechazada(NO_EXISTE);
+      const campania = await campaniaProvisoria(cliente, await campaniaElegida());
+      if (!campania) return rechazada(NO_EXISTE);
+      const rpc = "pedidos_de_campania";
+      const fila = listaCompleta(rpc, await cliente.llamarRpc(rpc, { p_campania_id: campania.id })).find((f) => f.pedido_id === pedidoId);
+      if (!fila) return rechazada(NO_EXISTE);
+      try {
+        return { ok: true, valor: await detalleDePedido(cliente, { fila, id: pedidoId }) };
+      } catch (error) {
+        if (esRechazo(error)) return rechazada(NO_EXISTE);
+        throw error;
+      }
     },
 
     async editarLimite(limite, campaniaId) {

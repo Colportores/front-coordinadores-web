@@ -67,6 +67,11 @@ function accionesDeSesion(): AccionesPedidos {
       if (!acciones.editarLimite) throw new Error("La fuente no puede editar el límite.");
       return acciones.editarLimite(limite, campaniaId);
     },
+    releerPedido: async (pedidoId) => {
+      const acciones = await crear();
+      if (!acciones.releerPedido) throw new Error("La fuente no puede volver a leer un pedido.");
+      return acciones.releerPedido(pedidoId);
+    },
     decidirDiferencia: async (decision) => {
       const acciones = await crear();
       if (!acciones.decidirDiferencia) throw new Error("La fuente no puede decidir lo que no llegó.");

@@ -150,25 +150,79 @@ describe("esperaba y no llegó nada: sigue pudiendo descontar", () => {
     expect(hayTrabajoPendiente()).toBe(false);
   });
 
-  it("la otra coordinadora ya descontó (PE009): el aviso dice qué pasó, nada cambia en pantalla y al recargar ya no se ofrece", async () => {
+  it("la otra coordinadora ya descontó (PE009): se cierra la confirmación, se vuelve a leer el pedido y se ve como quedó", async () => {
     const mensaje = "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda.";
-    const a = acciones(() => ({ ok: false, causa: "rechazado", mensaje }));
-    const { unmount } = render(<PedidosVista datos={datosCon()} acciones={a} />);
+    const descontado = datosCon({ decision: "DESCONTADA" }).pedidos.find((p) => p.numero === "#210")!;
+    const a = {
+      ...acciones(() => ({ ok: false, causa: "rechazado", yaDecidido: true, mensaje })),
+      releerPedido: vi.fn(async () => ({ ok: true as const, valor: { ...descontado, cuenta: { ...descontado.cuenta, deuda: 12_940 } } })),
+    };
+    render(<PedidosVista datos={datosCon()} acciones={a} />);
     await abrir210();
     await tocar(descontar());
     await tocar(confirmar());
+    expect(a.decidirDiferencia).toHaveBeenCalledTimes(1);
+    expect(a.releerPedido).toHaveBeenCalledExactlyOnceWith("pedido-210");
     expect(screen.getByRole("alert")).toHaveTextContent(mensaje);
-    expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText("$U 16.900")).toBeInTheDocument();
-    unmount();
-
-    // Recarga: la base ya trae el pedido descontado.
-    render(<PedidosVista datos={datosCon({ decision: "DESCONTADA" })} acciones={a} />);
-    await abrir210();
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Recargá la lista");
+    expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
     expect(hayDescontar()).not.toBeInTheDocument();
     expect(hayEsperar()).not.toBeInTheDocument();
     expect(within(bloque()).getByText(/Descontaste \$U 3\.960 de la deuda de Martín el 12\/10\. Quedó en el registro\./)).toBeInTheDocument();
     expect(fila210().getAttribute("aria-label")).not.toMatch(/Esperando|Faltan/);
+    expect(screen.getByText("$U 12.940")).toBeInTheDocument();
+    expect(hayTrabajoPendiente()).toBe(false);
+  });
+
+  it("PE009 y no se puede volver a leer el pedido (sin la acción o con una falla): se cierra la confirmación y el aviso pide recargar la lista", async () => {
+    const mensaje = "Ya se descontó lo que no llegó de este pedido y no se cambia.";
+    for (const releer of [undefined, vi.fn(async () => Promise.reject(new Error("sin red"))), vi.fn(async () => ({ ok: false as const, causa: "sin-conexion" as const }))]) {
+      const a = { ...acciones(() => ({ ok: false, causa: "rechazado", yaDecidido: true, mensaje })), ...(releer ? { releerPedido: releer } : {}) };
+      const r = render(<PedidosVista datos={datosCon()} acciones={a} />);
+      await abrir210();
+      await tocar(descontar());
+      await tocar(confirmar());
+      expect(screen.getByRole("alert")).toHaveTextContent(`${mensaje} Recargá la lista para verlo.`);
+      expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
+      expect(hayTrabajoPendiente()).toBe(false);
+      r.unmount();
+    }
+  });
+
+  it("un rechazo que no es «ya decidido» deja la confirmación abierta para reintentar", async () => {
+    const a = acciones(() => ({ ok: false, causa: "rechazado", mensaje: "No podés decidir este pedido." }));
+    render(<PedidosVista datos={datosCon()} acciones={a} />);
+    await abrir210();
+    await tocar(descontar());
+    await tocar(confirmar());
+    expect(screen.getByRole("alert")).toHaveTextContent("No podés decidir este pedido.");
+    expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("el aviso de lo que se decide reemplaza al anterior del mismo pedido: esperar y después descontar no deja dos avisos que se contradicen", async () => {
+    const a = acciones();
+    render(<PedidosVista datos={datosCon({ decision: null })} acciones={a} />);
+    await abrir210();
+    await tocar(screen.getByRole("button", { name: /^Esperar lo que falta del pedido #210/ }));
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("queda esperando lo que falta por llegar");
+    await tocar(descontar());
+    await tocar(confirmar());
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Descontaste $U 3.960");
+    expect(screen.queryByText(/queda esperando lo que falta por llegar/)).not.toBeInTheDocument();
+  });
+
+  it("los avisos de pedidos distintos no se pisan", async () => {
+    const datos = datosCon({ decision: null });
+    const dos = { ...datos, pedidos: datos.pedidos.map((p) => (p.id === "pedido-214" ? { ...p, lineas: p.lineas.map((l) => ({ ...l, cantidadRecibida: 4 })) } : p)) };
+    render(<PedidosVista datos={dos} acciones={acciones()} />);
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    await tocar(fila210());
+    await tocar(screen.getByRole("button", { name: /^Esperar lo que falta del pedido #210/ }));
+    await tocar(screen.getByRole("button", { name: /^#214,/ }));
+    await tocar(screen.getByRole("button", { name: /^Esperar lo que falta del pedido #214/ }));
+    expect(screen.getAllByRole("status")).toHaveLength(2);
   });
 
   it("dos descuentos seguidos, de dos pedidos, antes de que termine el primero: no se pisan ni se pierde ninguno", async () => {
@@ -215,8 +269,9 @@ describe("esperaba y no llegó nada: sigue pudiendo descontar", () => {
     await abrir210();
     await tocar(descontar());
     await tocar(confirmar());
-    expect(screen.getByRole("alert")).toHaveTextContent("Ya se decidió qué pasa con lo que no llegó de este pedido.");
-    expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
+    // La fuente dice «ya decidido»: se cierra la confirmación y el aviso pide recargar (la simulada no puede volver a leer).
+    expect(screen.getByRole("alert")).toHaveTextContent("Ya se decidió qué pasa con lo que no llegó de este pedido. Recargá la lista para verlo.");
+    expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
   });
 
   it("de punta a punta con las acciones simuladas de la página: esperar y después descontar", async () => {
