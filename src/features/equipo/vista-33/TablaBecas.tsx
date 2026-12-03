@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import type { CarreraDelCatalogo, ColportorDeEquipo, DatosDeBecas, TipoDeBeca } from "@/datos/equipo/contrato";
 import { diaYMes } from "@/lib/dias";
 import { cn } from "@/lib/utils";
@@ -521,6 +522,7 @@ export function TablaBecas({
                     <tr className="min-h-12 border-b border-borde-suave text-cuerpo">
                       <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
                         <span className="block wrap-anywhere">{c.nombre}</span>
+                        {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
                         {tabla.plana && resuelto.conCabeceras && (
                           <span className="block text-[10.5px] font-normal wrap-anywhere text-tinta-suave">{fila.ciudad}</span>
                         )}

@@ -5,6 +5,8 @@
  * región: nunca datos de clientes.
  */
 
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
+
 /** Venta agregada de la región en una semana de la campaña. */
 export interface VentaSemanal {
   /** Etiqueta corta de la semana (p. ej. "S1"). */
@@ -97,6 +99,12 @@ export interface ColportorHoras {
    * desde el 17/10». Cuándo corresponde avisar lo decide la fuente; el panel solo lo muestra.
    */
   sinDatosDesde: Fecha | null;
+  /**
+   * La cuenta de la persona se dio de baja y su inscripción sigue viva (HU-AUTH-013, backend-supabase#343): sigue en el
+   * reporte, con sus horas y sus ventas, y el panel avisa «<nombre> eliminó su cuenta» donde figura por nombre. Ausente o
+   * `null`: la cuenta está viva. No va en lo que se exporta.
+   */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
 }
 
 /** Una ciudad de la campaña con los colportores de sus zonas (la ciudad de un colportor sale de su zona actual). */

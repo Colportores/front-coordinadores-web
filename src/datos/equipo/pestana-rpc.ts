@@ -18,6 +18,7 @@ import type {
 } from "@/datos/equipo/contrato";
 import { LARGO_MAXIMO_NOTA } from "@/datos/equipo/contrato";
 import { asignarTipoDeBecaRpc, elegirCarreraRpc, leerBecas } from "@/datos/equipo/becas-rpc";
+import { bajaDeCuentaDe } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisoria";
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
@@ -293,6 +294,8 @@ export function crearFuentePestanaRpc(
           ciudades.set(ciudadId, { id: ciudadId, nombre: ciudadNombre, departamento: null });
         }
         const zonaId = cadenaONula(rpc, fila, "zona_id");
+        // 0219 (#343): la persona con la cuenta dada de baja sigue en la lista, con la fecha y quién la dio.
+        const baja = bajaDeCuentaDe(rpc, fila);
         return {
           id,
           nombre: nombreVisible(cadena(rpc, fila, "nombre"), cadena(rpc, fila, "apellido"), CUENTA_SIN_NOMBRE),
@@ -311,6 +314,7 @@ export function crearFuentePestanaRpc(
           acompanamientos: acompanamientos.get(id) ?? [],
           contadoDesde: contadoDesde.get(id) ?? campania.fechaInicio,
           ...(suspendidos.has(id) ? { suspendido: true } : {}),
+          ...(baja ? { cuentaDadaDeBaja: baja } : {}),
         };
       });
 

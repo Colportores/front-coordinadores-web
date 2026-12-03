@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import type { ColportorDeEquipo } from "@/datos/equipo/contrato";
 import { diaYMes } from "@/lib/dias";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,7 @@ function GrupoDeFilas({
         <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && "bg-superficie-calida")}>
           <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
             <span className="block wrap-anywhere">{c.nombre}</span>
+            {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
           </th>
           <td className="px-2 py-2.5 align-middle">
             <ZonaActual colportor={c} />
