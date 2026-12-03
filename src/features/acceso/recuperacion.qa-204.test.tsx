@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -122,7 +122,7 @@ describe("QA #204 · P1 · el tope de 72 bytes en UTF-8 (HU-AUTH-001 «Topes de 
     expect(await screen.findByText(TN.demasiadaLarga)).toBeVisible();
     expect(screen.queryByText(TN.errorAlGuardar)).toBeNull();
     expect(nueva()).toHaveAttribute("aria-invalid", "true");
-    expect(nueva()).toHaveFocus();
+    await waitFor(() => expect(nueva()).toHaveFocus());
     expect((nueva() as HTMLInputElement).value).toBe(CLAVE);
     expect((repetida() as HTMLInputElement).value).toBe(CLAVE);
     // El aviso del campo se anuncia (rol alert) y el botón sigue disponible para reintentar con otra.

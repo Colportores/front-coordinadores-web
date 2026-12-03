@@ -124,7 +124,7 @@ describe("vista 38 · los ocho artboards", () => {
     expect(campoClave()).toHaveValue(CLAVE);
     // El botón vuelve a estar listo y el foco, en el primer campo.
     expect(boton()).not.toHaveAttribute("aria-disabled");
-    expect(campoCorreo()).toHaveFocus();
+    await waitFor(() => expect(campoCorreo()).toHaveFocus());
     void iniciar;
   });
 
@@ -135,7 +135,8 @@ describe("vista 38 · los ocho artboards", () => {
 
     await usuario.click(boton());
 
-    expect(await screen.findByRole("heading", { level: 1, name: T.tituloSinAcceso })).toHaveFocus();
+    const titulo = await screen.findByRole("heading", { level: 1, name: T.tituloSinAcceso });
+    await waitFor(() => expect(titulo).toHaveFocus());
     expect(screen.getByRole("alert")).toHaveTextContent(textoSinAcceso(CORREO));
     expect(screen.queryByLabelText(T.correo)).toBeNull();
     expect(screen.queryByLabelText(T.contrasena)).toBeNull();
@@ -160,7 +161,7 @@ describe("vista 38 · los ocho artboards", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: T.tituloFormulario })).toBeVisible());
     expect(cerrar).toHaveBeenCalledTimes(1);
     expect(campoCorreo()).toHaveValue("");
-    expect(campoCorreo()).toHaveFocus();
+    await waitFor(() => expect(campoCorreo()).toHaveFocus());
     expect(screen.queryByRole("alert")).toBeNull();
     // La URL ya no dice «sin acceso»: recargar no vuelve a esa pantalla.
     expect(reemplazo).toHaveBeenCalledWith(null, "", "/acceso?siguiente=%2Fequipo");
@@ -270,7 +271,8 @@ describe("vista 38 · cuenta suspendida (R7 de HU-ADM-003, decisión del 27/10)"
 
     await usuario.click(boton());
 
-    expect(await screen.findByRole("heading", { level: 1, name: T.tituloSinAcceso })).toHaveFocus();
+    const titulo = await screen.findByRole("heading", { level: 1, name: T.tituloSinAcceso });
+    await waitFor(() => expect(titulo).toHaveFocus());
     expect(screen.getByRole("alert")).toHaveTextContent("Cuenta suspendida. Contactá al administrador.");
     expect(screen.queryByLabelText(T.correo)).toBeNull();
     expect(screen.queryByLabelText(T.contrasena)).toBeNull();

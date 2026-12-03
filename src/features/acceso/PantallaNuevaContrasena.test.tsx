@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -382,7 +382,8 @@ describe("40B · 06 enlace no válido", () => {
   it("un código vencido o usado cae en la misma pantalla", async () => {
     const abrir = vi.fn(async (): Promise<RespuestaDeApertura> => ({ tipo: "no-valido" }));
     montar({ inicial: { paso: "abrir", codigo: "c-vencido" }, abrir });
-    expect(await screen.findByRole("heading", { level: 1, name: T.tituloNoValido })).toHaveFocus();
+    const titulo = await screen.findByRole("heading", { level: 1, name: T.tituloNoValido });
+    await waitFor(() => expect(titulo).toHaveFocus());
     expect(screen.getByRole("alert")).toHaveTextContent(T.noValido);
   });
 
