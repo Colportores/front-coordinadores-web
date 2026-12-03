@@ -89,7 +89,7 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
   PE006: "Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está. Recargá la lista para ver cómo quedó.",
   PE007: "A este pedido no le falta nada: llegó todo lo autorizado. Recargá la lista para ver cómo quedó.",
   PE008: "Elegí qué hacer con lo que no llegó: descontarlo de la deuda o esperar a que llegue.",
-  PE009: "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, avisale a un administrador.",
+  PE009: "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda.",
   TR001: "La transferencia no existe o no es de colportores de tus campañas. Recargá la lista de transferencias.",
   TR002: "Esta transferencia ya no está por autorizar: otra persona la decidió. Recargá la lista para ver cómo quedó.",
   TR003: "Quien da no tiene el stock completo para esta transferencia. Rechazala con un motivo, o esperá a que tenga los libros.",

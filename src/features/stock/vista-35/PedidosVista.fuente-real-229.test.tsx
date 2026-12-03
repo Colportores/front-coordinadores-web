@@ -184,7 +184,7 @@ describe("lo que no llegó con datos de la base (#229)", () => {
     await tocar(confirmar());
 
     const aviso = screen.getByRole("alert");
-    expect(aviso).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, avisale a un administrador.");
+    expect(aviso).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda.");
     expect(aviso).not.toHaveTextContent("Sigue sin decidir");
     expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
     expect(hayTrabajoPendiente()).toBe(false);
@@ -208,14 +208,54 @@ describe("lo que no llegó con datos de la base (#229)", () => {
     expect(within(bloque()).getByText(/Descontaste \$U 420/)).toBeInTheDocument();
   });
 
-  it("un pedido que la base ya trae decidido no vuelve a ofrecer nada: «descontado» o «esperando»", async () => {
+  it("un pedido que la base ya trae esperando solo ofrece descontar (#241); uno descontado no ofrece nada", async () => {
     await montar(decidida(), { faltante_decision: "ESPERAR" });
     await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
     expect(fila()).toHaveAccessibleName(/Recibido, Esperando 3$/);
     await tocar(fila());
-    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Descontar lo que no llegó/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Esperar lo que falta/ })).not.toBeInTheDocument();
     expect(within(bloque()).getByText(/Dejaste el pedido esperando lo que falta por llegar \(3 unidades\)/)).toBeInTheDocument();
+  });
+
+  it("un pedido que la base ya trae descontado no ofrece nada, y la recarga después de que otra coordinadora descontó lo muestra así", async () => {
+    await montar(decidida(), { faltante_decision: "DESCONTAR", monto_descontado: 42_000 });
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    expect(fila().getAttribute("aria-label")).not.toMatch(/Faltan|Esperando/);
+    await tocar(fila());
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Esperar lo que falta/ })).not.toBeInTheDocument();
+    expect(within(bloque()).getByText(/Descontaste \$U 420 de la deuda de Lucía\. Quedó en el registro\./)).toBeInTheDocument();
+  });
+
+  it("esperando y con una parte llegada (#241): descontar manda DESCONTAR y baja la deuda solo por lo que seguía faltando, lo que dice la base", async () => {
+    // «Vida Feliz»: faltaban 3 ($U 420) y 1 llegó mientras esperaba; sigue faltando 2 ($U 280).
+    const conUnaTarde = lineasRecibidas.map((l) => (l.producto_id === PRODUCTO_B ? { ...l, cantidad_recibida_tarde: 1 } : l));
+    const { llamarRpc } = await montar(decidida({ faltante_decision: "DESCONTAR", monto_descontado: 28_000 }), { faltante_decision: "ESPERAR", monto_llegado_tarde: 14_000 }, conUnaTarde);
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    expect(fila()).toHaveAccessibleName(/Recibido, Esperando 2$/);
+    await tocar(fila());
+    await tocar(descontar());
+    expect(within(screen.getByRole("region", { name: "Lo que llegó tarde" })).getByText(/baja de \$U 18\.400 a \$U 18\.120: se descuenta solo lo que sigue faltando \(2 unidades\)/)).toBeInTheDocument();
+    await tocar(confirmar());
+    expect(llamarRpc).toHaveBeenCalledWith("decidir_lo_que_no_llego", { p_pedido_id: PEDIDO, p_decision: "DESCONTAR" });
+    expect(screen.getByRole("status")).toHaveTextContent("Descontaste $U 280 de la deuda de Lucía por lo que no llegó del pedido #231. Quedó en el registro.");
+    expect(screen.getByText("$U 18.120")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+  });
+
+  it("esperando, si la base dice PE009 (otra coordinadora ya descontó), el aviso trae el texto de la base y el pedido sigue igual hasta recargar", async () => {
+    const { llamarRpc } = await montar(
+      () => new ErrorSupabase("Ya se descontó lo que no llegó de este pedido y no se cambia.", 400, "PE009"),
+      { faltante_decision: "ESPERAR" },
+    );
+    await abrir();
+    await tocar(descontar());
+    await tocar(confirmar());
+    expect(llamarRpc.mock.calls.filter(([nombre]) => nombre === "decidir_lo_que_no_llego")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia.");
+    expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
+    expect(hayTrabajoPendiente()).toBe(false);
   });
 
   it("un recibido completo, o cuyas líneas la base todavía no contó, no se marca ni afirma nada", async () => {

@@ -18,6 +18,7 @@ import {
   AMBITO_TODAS,
   acotarCantidad,
   aplicarDiferenciaDecidida,
+  sePuedeDescontar,
   aplicarResolucionConEfecto,
   cantidadesAutorizadas,
   cantidadesPedidas,
@@ -328,7 +329,8 @@ export function PedidosVista({
   const decidirDiferencia = (s: Solicitud, accion: "descontar" | "esperar") => {
     const decidir = acciones.decidirDiferencia;
     const pedidoId = s.pedido?.id;
-    if (!decidir || pedidoId === undefined || s.diferencia?.estado !== "PENDIENTE" || diferenciasEnCamino.current.has(pedidoId)) return;
+    // Sin decidir se puede descontar o esperar; esperando, solo descontar lo que sigue faltando (#241). Un pedido descontado no se toca.
+    if (!decidir || pedidoId === undefined || !sePuedeDescontar(s) || (accion === "esperar" && s.diferencia?.estado !== "PENDIENTE") || diferenciasEnCamino.current.has(pedidoId)) return;
     diferenciasEnCamino.current.add(pedidoId);
     setGuardandoDiferencia(new Set(diferenciasEnCamino.current));
     const quehacer = accion === "descontar" ? `descontar lo que no llegó del pedido ${s.numero}` : `dejar esperando el pedido ${s.numero}`;
