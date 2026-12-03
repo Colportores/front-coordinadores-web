@@ -244,6 +244,18 @@ describe("lo que no llegó con datos de la base (#229)", () => {
     expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
   });
 
+  it("descontada con una parte llegada antes de descontar y `monto_devuelto` null, al recargar dice lo que se descontó y que nada volvió a la deuda (#241)", async () => {
+    // «Vida Feliz»: faltaban 3 ($U 420), 1 llegó antes y se descontaron los 2 que seguían faltando ($U 280). La base deja `monto_devuelto` en null.
+    const conUnaTarde = lineasRecibidas.map((l) => (l.producto_id === PRODUCTO_B ? { ...l, cantidad_recibida_tarde: 1, recibido_tarde_en: "2026-11-27T12:00:00+00:00" } : l));
+    await montar(decidida(), { faltante_decision: "DESCONTAR", monto_descontado: 28_000, monto_llegado_tarde: 14_000, monto_devuelto: null }, conUnaTarde);
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    await tocar(fila());
+    const texto = screen.getByRole("region", { name: "Lo que llegó tarde" }).textContent ?? "";
+    expect(texto).toContain("Descontaste $U 280 de la deuda de Lucía: solo lo que seguía faltando. Lo que llegó antes de descontar ($U 140) no se descontó. Quedó en el registro.");
+    expect(texto).not.toMatch(/volvió a subir|\$U 420 sigue|descuento de \$U 420/);
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+  });
+
   it("esperando, si la base dice PE009 (otra coordinadora ya descontó), el aviso trae el texto de la base y el pedido sigue igual hasta recargar", async () => {
     const { llamarRpc } = await montar(
       () => new ErrorSupabase("Ya se descontó lo que no llegó de este pedido y no se cambia.", 400, "PE009"),

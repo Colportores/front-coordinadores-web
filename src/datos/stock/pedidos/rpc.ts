@@ -233,16 +233,20 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
 /**
  * Lo que llegó tarde del pedido (0217, backend-supabase#341): la hora de la última llegada es la más reciente `recibido_tarde_en`
  * de las líneas con algo llegado (la hora del teléfono, decisión P3 de #342) y lo que volvió a la deuda es `monto_devuelto` tal
- * cual lo guarda la base (centavos → pesos), nunca unidades × costo. Una base sin la 0217 no trae las columnas: no se agrega nada.
+ * cual lo guarda la base (centavos → pesos), nunca unidades × costo; null con algo llegado es 0. Una base sin la 0217 no trae las columnas: no se agrega nada.
  */
 function llegadaTardeDe(rpc: string, fila: Objeto, rpcLineas: string, lineas: readonly Objeto[]): Pick<PedidoDeColportor, "llegoTardeEn" | "montoDevueltoALaDeuda"> {
   let ultima: string | null = null;
+  let llegoAlgo = false;
   for (const l of lineas) {
     const cuando = instanteONulo(rpcLineas, l, "recibido_tarde_en");
     const cantidad = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? 0 : entero(rpcLineas, l, "cantidad_recibida_tarde");
+    if (cantidad > 0) llegoAlgo = true;
     if (cuando !== null && cantidad > 0 && (ultima === null || Date.parse(cuando) > Date.parse(ultima))) ultima = cuando;
   }
-  const devuelto = pesosONulo(rpc, fila, "monto_devuelto");
+  // Con algo llegado, la base (0217) deja `monto_devuelto` en null cuando nada volvió a la deuda («null = nada volvió»): es el caso de
+  // lo que llegó ANTES de descontar (#241). Es 0, no «lo que llegó»; sin nada llegado no se agrega nada (una base sin la 0217 tampoco).
+  const devuelto = pesosONulo(rpc, fila, "monto_devuelto") ?? (llegoAlgo ? 0 : null);
   return {
     ...(ultima === null ? {} : { llegoTardeEn: ultima }),
     ...(devuelto === null ? {} : { montoDevueltoALaDeuda: devuelto }),
