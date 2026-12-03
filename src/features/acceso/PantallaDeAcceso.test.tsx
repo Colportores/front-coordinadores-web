@@ -124,7 +124,7 @@ describe("vista 38 · los ocho artboards", () => {
     expect(campoClave()).toHaveValue(CLAVE);
     // El botón vuelve a estar listo y el foco, en el primer campo.
     expect(boton()).not.toHaveAttribute("aria-disabled");
-    expect(campoCorreo()).toHaveFocus();
+    await waitFor(() => expect(campoCorreo()).toHaveFocus());
     void iniciar;
   });
 
