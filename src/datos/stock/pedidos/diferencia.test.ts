@@ -11,11 +11,15 @@ const p210 = (): PedidoDeColportor => pedidos().find((p) => p.numero === "#210")
 describe("diferenciaDeRecepcion (#227)", () => {
   it("lo autorizado menos lo recibido, línea por línea, con lo que vale a costo de la casa editora", () => {
     expect(diferenciaDeRecepcion(p210())).toEqual({
-      lineas: [{ nombre: "El Deseado de Todas las Gentes", autorizada: 10, recibida: 8, faltan: 2, monto: 3960 }],
+      lineas: [{ nombre: "El Deseado de Todas las Gentes", autorizada: 10, recibida: 8, faltan: 2, monto: 3960, llegaronTarde: 0, siguenFaltando: 2 }],
       unidadesAutorizadas: 10,
       unidadesRecibidas: 8,
       unidadesFaltan: 2,
       monto: 3960,
+      unidadesLlegaronTarde: 0,
+      montoLlegoTarde: 0,
+      unidadesSiguenFaltando: 2,
+      montoSigueFaltando: 3960,
     });
   });
 
@@ -57,6 +61,32 @@ describe("diferenciaDeRecepcion (#227)", () => {
     expect(d?.unidadesAutorizadas).toBe(6);
     expect(d?.unidadesFaltan).toBe(2);
     expect(d?.monto).toBe(3960);
+  });
+});
+
+describe("diferenciaDeRecepcion: lo que llegó tarde (#233)", () => {
+  const decidido = (decision: "EN_ESPERA" | "DESCONTADA", tarde: number | null): PedidoDeColportor => {
+    const base = p210();
+    return { ...base, decisionDeLaDiferencia: { decision, decididaEn: null }, lineas: base.lineas.map((l) => ({ ...l, cantidadLlegadaTarde: tarde })) };
+  };
+
+  it("resta lo que llegó después de lo que faltó, con su monto, y deja intacto lo que se decidió", () => {
+    const d = diferenciaDeRecepcion(decidido("EN_ESPERA", 1));
+    expect(d).toMatchObject({ unidadesFaltan: 2, monto: 3960, unidadesLlegaronTarde: 1, montoLlegoTarde: 1980, unidadesSiguenFaltando: 1, montoSigueFaltando: 1980 });
+    expect(d?.lineas[0]).toMatchObject({ faltan: 2, llegaronTarde: 1, siguenFaltando: 1 });
+  });
+
+  it("si llegó todo, no sigue faltando nada", () => {
+    expect(diferenciaDeRecepcion(decidido("DESCONTADA", 2))).toMatchObject({ unidadesSiguenFaltando: 0, montoSigueFaltando: 0, unidadesLlegaronTarde: 2 });
+  });
+
+  it("no pasa de lo que faltó, ignora lo que no es un entero positivo y no cuenta sin una decisión", () => {
+    expect(diferenciaDeRecepcion(decidido("EN_ESPERA", 50))?.unidadesLlegaronTarde).toBe(2);
+    expect(diferenciaDeRecepcion(decidido("EN_ESPERA", -1))?.unidadesLlegaronTarde).toBe(0);
+    expect(diferenciaDeRecepcion(decidido("EN_ESPERA", null))?.unidadesLlegaronTarde).toBe(0);
+    expect(diferenciaDeRecepcion(decidido("EN_ESPERA", Number.NaN))?.unidadesLlegaronTarde).toBe(0);
+    const sinDecision = { ...decidido("EN_ESPERA", 2), decisionDeLaDiferencia: null };
+    expect(diferenciaDeRecepcion(sinDecision)).toMatchObject({ unidadesLlegaronTarde: 0, unidadesSiguenFaltando: 2 });
   });
 });
 
