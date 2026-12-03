@@ -21,8 +21,8 @@
  * - Lo que llegó tarde (#233, «Llegó tarde»): la colportora confirma desde el teléfono lo que llegó de la diferencia que se dejó en
  *   espera o se descontó (`cantidadLlegadaTarde` por línea y `llegoTardeEn`). La diferencia se ve cerrada («Llegó») y, si llegó una
  *   parte, lo que sigue faltando. Si estaba descontada, la deuda ya volvió a subir en la base con su propio movimiento (el descuento
- *   no se borra): la vista lo dice. Los nombres reales los define backend-supabase#341; hasta entonces solo los cumple la fuente
- *   simulada (la real no los trae y la vista no muestra nada de esto).
+ *   no se borra): la vista lo dice. La fuente real los lee de la 0217 (backend-supabase#341, front-coordinadores-web#235):
+ *   `cantidad_recibida_tarde`, `recibido_tarde_en` y `monto_devuelto` (`montoDevueltoALaDeuda`).
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -126,6 +126,11 @@ export interface PedidoDeColportor {
    * vista no pone fecha) o no llegó nada.
    */
   llegoTardeEn?: string | null;
+  /**
+   * Lo que volvió a la deuda del colportor al llegar lo que se había descontado (`monto_devuelto` de la 0217, #235), en pesos. Lo
+   * guarda la base: el panel no lo calcula. Ausente = la fuente no lo trae (la simulada) y la vista usa el valor de lo que llegó.
+   */
+  montoDevueltoALaDeuda?: number | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {

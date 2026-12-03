@@ -129,6 +129,8 @@ export interface DiferenciaDePedido extends DiferenciaDeRecepcion {
   decididaEn: string | null;
   /** Cuándo confirmó la colportora lo último que llegó tarde (#233); `null` si no llegó nada o la fuente no lo trae. */
   llegoTardeEn: string | null;
+  /** Lo que volvió a la deuda al llegar lo descontado, en pesos: el monto que guarda la base (#235) o, si la fuente no lo trae, el de lo que llegó. */
+  montoVolvioALaDeuda: number;
 }
 
 export interface Solicitud {
@@ -203,7 +205,7 @@ function diferenciaDe(p: PedidoDeColportor): DiferenciaDePedido | null {
   const d = diferenciaDeRecepcion(p);
   if (!d) return null;
   const decision = p.decisionDeLaDiferencia;
-  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null, llegoTardeEn: d.unidadesLlegaronTarde > 0 ? (p.llegoTardeEn ?? null) : null };
+  return { ...d, estado: decision?.decision ?? "PENDIENTE", decididaEn: decision?.decididaEn ?? null, llegoTardeEn: d.unidadesLlegaronTarde > 0 ? (p.llegoTardeEn ?? null) : null, montoVolvioALaDeuda: p.montoDevueltoALaDeuda ?? d.montoLlegoTarde };
 }
 
 export function construirMundo(datos: DatosDePedidos): Mundo {
@@ -750,8 +752,8 @@ function detalleDeLaDiferencia(s: Solicitud): DiferenciaDelDetalle | null {
       : `Llegó una parte${llego}: ${nombre} confirmó ${d.unidadesLlegaronTarde} de las ${textoUnidades(d.unidadesFaltan)} que no habían llegado. Siguen faltando ${textoUnidades(d.unidadesSiguenFaltando)}, por ${money(d.montoSigueFaltando)}. ${resumenOriginal}`;
     if (descontada) {
       nota = cerrada
-        ? `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar, la deuda de ${nombre} volvió a subir ${money(d.montoLlegoTarde)}, con su propio movimiento.`
-        : `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar una parte, la deuda de ${nombre} volvió a subir ${money(d.montoLlegoTarde)}, con su propio movimiento. Lo que sigue faltando (${money(d.montoSigueFaltando)}) queda descontado.`;
+        ? `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento.`
+        : `El descuento de ${money(d.monto)}${delDia} sigue en el registro. Al llegar una parte, la deuda de ${nombre} volvió a subir ${money(d.montoVolvioALaDeuda)}, con su propio movimiento. Lo que sigue faltando (${money(d.montoSigueFaltando)}) queda descontado.`;
     } else {
       nota = cerrada
         ? `Lo que dejaste esperando${el} ya llegó. La deuda de ${nombre} no cambia: ya estaba cargada.`

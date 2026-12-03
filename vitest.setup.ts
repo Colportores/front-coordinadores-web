@@ -1,10 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
 import { ESPERAS } from "@/features/equipo/zonas/esperas";
 import { reiniciarTrabajoPendiente } from "@/shell/trabajo-pendiente";
+
+// Las esperas de Testing Library (findBy…, waitFor) cortan a 1 s por defecto. Bajo la carga del runner del CI, una
+// consulta por rol sobre un DOM grande puede tardar más que eso y el test falla sin que la pantalla esté mal (#239,
+// «Eliminar zona» si falla, avisa; antes #236). Un test que pasa no espera más: el tope solo cuenta cuando falla. Queda
+// debajo del tope de 5 s de cada test.
+configure({ asyncUtilTimeout: 4000 });
 
 // jsdom da por visible todo foco puesto por código (en un navegador, un clic del mouse no): por defecto el foco no es de
 // teclado, así el plazo de «Deshacer» corre. Los tests de «Deshacer AA» lo prenden con `vi.mocked(tieneFocoVisible)`.
