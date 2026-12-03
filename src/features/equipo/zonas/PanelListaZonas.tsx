@@ -1,3 +1,4 @@
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import { Button } from "@/components/ui/button";
 import type { CiudadDeCampania, ZonaDeCiudad } from "@/datos/equipo/zonas";
 import { iniciales } from "@/features/equipo/candidatos";
@@ -116,6 +117,7 @@ export function PanelListaZonas({
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-nav font-semibold wrap-anywhere text-tinta">{c.nombre}</span>
+                  {c.cuentaDadaDeBaja ? <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} /> : null}
                   <span className="text-chico text-alerta">Sin zona en {ciudad.nombre}</span>
                   {c.suspendido ? <span className="text-chico text-peligro">⊘ {TEXTO_CUENTA_SUSPENDIDA}</span> : null}
                 </span>

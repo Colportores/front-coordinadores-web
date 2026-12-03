@@ -166,8 +166,9 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
 
   const total = resuelto.colportores.length;
   const sinZona = resuelto.sinZona.map((c) => c.nombre);
-  // Una cuenta suspendida sin zona no es un pendiente: no se le puede asignar zona hasta que la reactiven (#167).
-  const porAsignar = resuelto.sinZona.filter((c) => !c.suspendido).map((c) => c.nombre);
+  // Una cuenta suspendida sin zona no es un pendiente: no se le puede asignar zona hasta que la reactiven (#167). Tampoco la que
+  // dio de baja su cuenta (#242): lo que corresponde es decidir si se la quita de la campaña.
+  const porAsignar = resuelto.sinZona.filter((c) => !c.suspendido && !c.cuentaDadaDeBaja).map((c) => c.nombre);
   const totalAcompanamientos = resuelto.colportores.reduce((suma, c) => suma + jornadasAcompanadas(c), 0);
   const subtitulo = [
     pluralColportores(resuelto.conZona) + (sinZona.length > 0 ? ` + ${sinZona.length} sin zona` : ""),

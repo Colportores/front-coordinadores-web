@@ -7,6 +7,7 @@ import type {
   FuenteDatosReportes,
   VentasDelDia,
 } from "@/datos/reportes/contrato";
+import { BAJAS_SIMULADAS } from "@/datos/equipo/equipo-simulado";
 import { diaDeSemana, diasEntre, sumarDias } from "@/datos/reportes/fechas";
 import { generadorDeAzar } from "@/lib/azar";
 
@@ -104,7 +105,16 @@ function colportorSimulado(nombre: string, dias: Fecha[]): ColportorHoras {
       ventasPorDia[fecha] = { presentaciones, ventas, monto, cobrado: Math.round(monto * tasaCobrada) };
     }
   });
-  return { id: `col-${hashDeTexto(nombre).toString(36)}`, nombre, horasPorDia, acompaniadasPorDia, ventasPorDia, sinDatosDesde };
+  return {
+    id: `col-${hashDeTexto(nombre).toString(36)}`,
+    nombre,
+    horasPorDia,
+    acompaniadasPorDia,
+    ventasPorDia,
+    sinDatosDesde,
+    // Las mismas dos personas de Equipo con la cuenta dada de baja (HU-AUTH-013, #242): siguen en el reporte, con el aviso.
+    ...(BAJAS_SIMULADAS[nombre] ? { cuentaDadaDeBaja: BAJAS_SIMULADAS[nombre] } : {}),
+  };
 }
 
 const CIUDADES_SIMULADAS: { id: string; nombre: string; departamento: string; colportores: string[] }[] = [

@@ -7,6 +7,8 @@
  * un colportor vive únicamente en `campania_colportor.zona_id`.
  */
 
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
+
 export type TipoForma = "RADIAL" | "ESQUINAS";
 
 /** Coordenadas en el orden de GeoJSON: `lon`, `lat`. */
@@ -36,6 +38,8 @@ export interface ColportorEnZona {
   nombre: string;
   /** Cuenta suspendida: conserva la zona que tenía, pero no se le puede asignar otra. */
   suspendido?: boolean;
+  /** La cuenta se dio de baja y la inscripción sigue viva (HU-AUTH-013, #242): figura con el aviso «<nombre> eliminó su cuenta». */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
 }
 
 export interface ZonaDeCiudad {
@@ -73,6 +77,8 @@ export interface ColportorDeCiudad {
   zonaNombre: string | null;
   /** Cuenta suspendida: aparece marcado y la asignación de zona se rechaza (decisión del 30/09, coord #20). */
   suspendido?: boolean;
+  /** La cuenta se dio de baja y la inscripción sigue viva (HU-AUTH-013, #242): figura con el aviso «<nombre> eliminó su cuenta». */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
 }
 
 /** Calle para dibujar: `trazo` va de un extremo al otro. */

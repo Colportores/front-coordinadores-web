@@ -21,6 +21,7 @@ import type {
   ZonaDeCiudad,
 } from "@/datos/equipo/zonas/contrato";
 import { COLOR_ZONA_SIN_COLOR, esColorHex } from "@/datos/equipo/zonas/paleta";
+import { bajaDeCuentaDe, type BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoria } from "@/datos/supabase/campania-provisoria";
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
@@ -302,11 +303,18 @@ function aInscripto(fila: Objeto): ColportorDeCiudad {
     zonaId: cadenaONula(rpc, fila, "zona_id"),
     zonaNombre: cadenaONula(rpc, fila, "zona_nombre"),
     ...(fila.suspendido === true ? { suspendido: true } : {}),
+    // 0219 (#242): la cuenta dada de baja sigue en la lista, con el aviso.
+    ...bajaEnInscripto(fila),
   };
 }
 
+function bajaEnInscripto(fila: Objeto): { cuentaDadaDeBaja: BajaDeCuenta } | Record<string, never> {
+  const baja = bajaDeCuentaDe("colportores_de_campania", fila);
+  return baja ? { cuentaDadaDeBaja: baja } : {};
+}
+
 /** Los colportores de una zona (`zonas_de_ciudad().colportores`); sin nombre ni apellido, el de la lista de inscriptos. */
-function aColportoresEnZona(fila: Objeto, inscriptos: ReadonlyMap<string, string>): ColportorEnZona[] {
+function aColportoresEnZona(fila: Objeto, inscriptos: ReadonlyMap<string, string>, bajas: ReadonlyMap<string, BajaDeCuenta>): ColportorEnZona[] {
   const rpc = "zonas_de_ciudad";
   return listaDeObjetos(rpc, fila, "colportores").map((c) => {
     const id = cadena(rpc, c, "usuario_id");
@@ -314,6 +322,8 @@ function aColportoresEnZona(fila: Objeto, inscriptos: ReadonlyMap<string, string
       id,
       nombre: nombreVisible(cadena(rpc, c, "nombre"), cadena(rpc, c, "apellido"), inscriptos.get(id) ?? CUENTA_SIN_NOMBRE),
       ...(c.suspendido === true ? { suspendido: true } : {}),
+      // `zonas_de_ciudad()` no dice la baja: sale de la lista de inscriptos (`colportores_de_campania()`, 0219).
+      ...(bajas.has(id) ? { cuentaDadaDeBaja: bajas.get(id) } : {}),
     };
   });
 }
@@ -348,6 +358,7 @@ async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadI
   ]);
   const inscriptos = filas("colportores_de_campania", respuestaInscriptos).map(aInscripto);
   const nombres = new Map(inscriptos.map((i) => [i.id, i.nombre]));
+  const bajas = new Map(inscriptos.flatMap((i): [string, BajaDeCuenta][] => (i.cuentaDadaDeBaja ? [[i.id, i.cuentaDadaDeBaja]] : [])));
   const bases = filas("ciudades_de_campania", respuestaCiudades)
     .map(aCiudadBase)
     .filter((c) => soloCiudadId === undefined || c.id === soloCiudadId);
@@ -365,7 +376,7 @@ async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadI
           aZona(rpc, fila, {
             idCampo: "zona_id",
             vertices: fila.tipo_forma === "ESQUINAS" ? listaDeObjetos(rpc, fila, "esquinas") : null,
-            colportores: aColportoresEnZona(fila, nombres),
+            colportores: aColportoresEnZona(fila, nombres, bajas),
             ubicaciones: numero(rpc, fila, "ubicaciones_registradas"),
           }),
         ),

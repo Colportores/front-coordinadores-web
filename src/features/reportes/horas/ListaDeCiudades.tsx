@@ -3,6 +3,7 @@
 import { useRef } from "react";
 
 import { BuscadorDeCiudades, SinCoincidenciasDeCiudades } from "@/components/BuscadorDeCiudades";
+import { textoDeBaja } from "@/lib/baja-de-cuenta";
 import { useMantenerVisible } from "@/lib/mantener-visible";
 import { useBuscarEnColumna } from "@/lib/use-buscar-en-columna";
 import { cn } from "@/lib/utils";
@@ -21,13 +22,16 @@ function Nodo({
   nivel: 0 | 1;
   alElegir: (ambito: Ambito) => void;
 }) {
+  // Con la cuenta dada de baja el nombre accesible lleva el aviso completo («<nombre> eliminó su cuenta el dd/mm»).
+  const aviso = nodo.baja ? textoDeBaja(nodo.nombre, nodo.baja) : null;
   return (
     <li>
       <button
         type="button"
         data-foco={nodo.clave}
         aria-current={nodo.seleccionado ? "true" : undefined}
-        title={nodo.nombre}
+        aria-label={aviso ? `${nodo.nombre}. ${aviso}` : undefined}
+        title={aviso ?? nodo.nombre}
         onClick={() => alElegir(nodo.ambito)}
         className={cn(
           "flex min-h-9 w-full min-w-0 flex-col justify-center gap-0.5 rounded-control py-[9px] pr-3 text-left hover:bg-marca-clara focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-acento",
@@ -37,6 +41,7 @@ function Nodo({
       >
         <span className={cn("truncate font-semibold text-tinta", nivel === 0 ? "text-nav" : "text-cuerpo")}>{nodo.nombre}</span>
         {nodo.detalle && <span className="truncate font-mono text-[10.5px] text-tinta-suave">{nodo.detalle}</span>}
+        {nodo.baja && <span className="truncate text-[10.5px] font-semibold text-alerta">cuenta dada de baja</span>}
       </button>
       {nodo.hijos.length > 0 && (
         <ul className="mt-0.5 flex flex-col gap-0.5">
