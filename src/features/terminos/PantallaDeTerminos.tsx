@@ -85,7 +85,9 @@ export function PantallaDeTerminos({
         case "ok":
           sigue = true;
           try {
-            window.sessionStorage.setItem(CLAVE_DE_ACEPTADA, respuesta.version);
+            // El aviso «Aceptaste…» es del canvas 38T · 09 (la versión nueva salió con el panel abierto): en el primer ingreso
+            // (38T · 01) no se dibuja (decisión del mapa §2, QA de #247).
+            if (!primeraVez) window.sessionStorage.setItem(CLAVE_DE_ACEPTADA, respuesta.version);
           } catch {
             // Sin almacenamiento de la pestaña: se entra igual, sin el aviso de «Aceptaste…».
           }

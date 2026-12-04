@@ -178,6 +178,15 @@ describe("38T · 04 · aceptando", () => {
     expect(botonDeAceptar()).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("en el primer ingreso (38T · 01) no deja el aviso de «Aceptaste…»: entra sin él", async () => {
+    const usuario = userEvent.setup();
+    const { irA } = montar({ version: "v1", primeraVez: true, siguiente: "/inicio" });
+    await usuario.click(casilla());
+    await usuario.click(botonDeAceptar());
+    await waitFor(() => expect(irA).toHaveBeenCalledWith("/inicio"));
+    expect(window.sessionStorage.getItem(CLAVE_DE_ACEPTADA)).toBeNull();
+  });
+
   it("dos acciones seguidas antes de que termine la primera (aceptar y cerrar sesión) no se pisan", async () => {
     const usuario = userEvent.setup();
     const espera = diferida<RespuestaDeAceptar>();

@@ -116,7 +116,7 @@ describe("QA #146 · casos límite de la pantalla", () => {
     const aceptar = vi.fn<PropiedadesDeTerminos["aceptar"]>(async (version) =>
       ++intento === 1 ? ({ tipo: "no-disponible" } as const) : ({ tipo: "ok", version } as const),
     );
-    const { irA } = montar({ version: "v2", aceptar });
+    const { irA } = montar({ version: "v2", primeraVez: false, aceptar });
     const usuario = userEvent.setup();
     await usuario.click(screen.getByRole("checkbox"));
     await usuario.click(screen.getByRole("button", { name: "Aceptar y entrar" }));
