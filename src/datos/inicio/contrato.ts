@@ -37,12 +37,25 @@ export interface ColportorDelDia {
   ultimoPushAt: string | null;
 }
 
+/**
+ * La meta de libros de una ciudad o de la campaña y lo que lleva vendido (HU-CAM-008, regla V2 «Meta ciudad»): la suma de
+ * las metas de los colportores que tienen meta y los libros bonificables que vendieron desde que empezó la campaña, hasta
+ * el fin del día que se mira. El porcentaje lo calcula el panel (`porcentajeDeMeta`) y puede pasar de 100.
+ */
+export interface AvanceDeMeta {
+  /** Mayor que cero: sin meta no hay barra (la base manda `null`). */
+  metaLibros: number;
+  avanceLibros: number;
+}
+
 export interface CiudadDelDia {
   /** El id de la ciudad del catálogo. */
   id: string;
   nombre: string;
   /** `null` mientras la ciudad no tiene departamento cargado. */
   departamento: string | null;
+  /** `null` (o ausente) si ningún colportor de la ciudad tiene meta: la barra «N % de la meta» no se muestra. */
+  meta?: AvanceDeMeta | null;
   /** Ordenados por apellido y nombre. */
   colportores: ColportorDelDia[];
 }
@@ -106,6 +119,8 @@ export interface TableroDelDia {
   calculadoA: string;
   /** Una por cada ciudad viva de la campaña, aunque no tenga colportores. Por nombre. */
   ciudades: CiudadDelDia[];
+  /** La meta de toda la campaña (la suma de sus ciudades); `null` (o ausente) si nadie tiene meta. */
+  meta?: AvanceDeMeta | null;
   sinZona: ColportorSinZona[];
   pendientes: PendienteDeAccion[];
 }

@@ -95,7 +95,7 @@ const inicio: Montaje = {
   montar: ({ elegida, cantidad = TOTAL, alElegir }) => {
     const hechas = nombres.slice(0, cantidad - ESPECIALES.length).concat(ESPECIALES.slice(0, Math.min(ESPECIALES.length, cantidad)));
     const elementos = [
-      { tipo: "item" as const, clave: "todas", seleccion: todas, nombre: "Todas las ciudades", sigla: "Todas", resumen: resumenDe([]) },
+      { tipo: "item" as const, clave: "todas", seleccion: todas, nombre: "Todas las ciudades", sigla: "Todas", resumen: resumenDe([]), meta: null, metaTexto: "" },
       { tipo: "grupo" as const, clave: "grupo:uno", etiqueta: "DEPTO. UNO" },
       ...hechas.map((nombre, i) => ({
         tipo: "item" as const,
@@ -104,6 +104,8 @@ const inicio: Montaje = {
         nombre,
         sigla: `C${i}`,
         resumen: resumenDe([]),
+        meta: null,
+        metaTexto: "",
       })),
     ];
     const seleccionada = elegida === null ? todas : { tipo: "ciudad" as const, id: idDe(elegida) };
