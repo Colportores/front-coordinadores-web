@@ -142,7 +142,7 @@ describe("decisiones que la base rechaza con su texto (PE001 · PE002 · TR001 �
     await avanzar(MS_DESHACER);
     expect(a.decidir).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent(
-      "2",
+      "4",
     );
   });
 });
@@ -170,7 +170,7 @@ describe("«Quitar el límite» cruzado con una decisión que vence", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Sin límite de deuda fijado")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent(
-      "2",
+      "4",
     );
   });
 

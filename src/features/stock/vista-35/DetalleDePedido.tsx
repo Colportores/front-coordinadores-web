@@ -60,6 +60,9 @@ export function DetalleDePedido({
   alCambiarCantidad,
   alCancelarReduccion,
   alAutorizarReducido,
+  alEditarBorrador,
+  alEliminarBorrador,
+  eliminando = false,
 }: {
   detalle: Detalle;
   rechazando: boolean;
@@ -76,8 +79,15 @@ export function DetalleDePedido({
   alCambiarCantidad: (indice: number, cantidad: number) => void;
   alCancelarReduccion: () => void;
   alAutorizarReducido: () => void;
+  /** Abre el formulario con lo que tiene el borrador. */
+  alEditarBorrador?: () => void;
+  /** Elimina el borrador, ya confirmado. */
+  alEliminarBorrador?: () => void;
+  /** Se está eliminando: los botones esperan la respuesta. */
+  eliminando?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const idMotivo = useId();
   const idError = `${idMotivo}-error`;
   const quien = detalle.tipo === "pedido" ? "pedido" : "transferencia";
@@ -275,6 +285,69 @@ export function DetalleDePedido({
             Cancelar
           </button>
           <span className="ml-1.5 text-[11.5px] text-pretty text-tinta-suave">{detalle.notaDeAccion}</span>
+        </div>
+      )}
+
+      {detalle.esBorrador && !confirmandoEliminar && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            data-foco="autorizar"
+            aria-label={`Autorizar ${detalle.nombreCorto}`}
+            onClick={alAutorizar}
+            className={cn(BOTON, "border-marca bg-marca text-superficie")}
+          >
+            Autorizar
+          </button>
+          {alEditarBorrador && (
+            <button
+              type="button"
+              data-foco="editar-borrador"
+              aria-label={`Editar ${detalle.nombreCorto}`}
+              onClick={alEditarBorrador}
+              className={cn(BOTON, "border-borde bg-superficie text-tinta-2")}
+            >
+              Editar
+            </button>
+          )}
+          {alEliminarBorrador && (
+            <button
+              type="button"
+              data-foco="eliminar-borrador"
+              aria-label={`Eliminar borrador de ${detalle.nombreCorto}`}
+              onClick={() => setConfirmandoEliminar(true)}
+              className={cn(BOTON, "border-borde bg-superficie text-peligro")}
+            >
+              Eliminar borrador
+            </button>
+          )}
+        </div>
+      )}
+
+      {detalle.esBorrador && confirmandoEliminar && (
+        <div role="group" aria-label="Eliminar el borrador" className="flex flex-col gap-2 rounded-control border border-borde p-3">
+          <p className="text-chico text-pretty text-tinta">¿Eliminás este borrador? No suma deuda, pero no se puede recuperar.</p>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              data-foco="cancelar-eliminar"
+              onClick={() => setConfirmandoEliminar(false)}
+              className={cn(BOTON, "min-h-9 border-transparent bg-transparent text-marca-media")}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              data-foco="confirmar-eliminar"
+              aria-disabled={eliminando}
+              onClick={() => {
+                if (!eliminando) alEliminarBorrador?.();
+              }}
+              className={cn(BOTON, "min-h-9 border-peligro bg-peligro text-superficie")}
+            >
+              {eliminando ? "Eliminando…" : "Sí, eliminar"}
+            </button>
+          </div>
         </div>
       )}
 

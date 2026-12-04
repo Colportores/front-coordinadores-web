@@ -33,16 +33,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -98,14 +98,14 @@
           "who": "Natalia Vidal",
           "what": "2 productos · 55 unidades",
           "amount": "$U 37.300",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#216",
           "who": "Matías Rivero",
           "what": "1 producto · 10 unidades",
           "amount": "$U 16.500",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#214",
@@ -163,16 +163,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -251,16 +251,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -282,12 +282,26 @@
           "what": "1 producto · 12 unidades",
           "amount": "$U 17.400",
           "tag": "Autorizado"
+        },
+        {
+          "num": "#219",
+          "who": "Natalia Vidal",
+          "what": "2 productos · 55 unidades",
+          "amount": "$U 37.300",
+          "tag": "Autorizado"
+        },
+        {
+          "num": "#216",
+          "who": "Matías Rivero",
+          "what": "1 producto · 10 unidades",
+          "amount": "$U 16.500",
+          "tag": "Autorizado"
         }
       ]
     },
     {
       "sel": "all",
-      "tab": "DES",
+      "tab": "BOR",
       "title": "Todas las ciudades",
       "sub": "5 por autorizar · 12 en la campaña",
       "lista": [
@@ -318,16 +332,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -342,22 +356,7 @@
           "2"
         ]
       ],
-      "filas": [
-        {
-          "num": "#219",
-          "who": "Natalia Vidal",
-          "what": "2 productos · 55 unidades",
-          "amount": "$U 37.300",
-          "tag": "Despachado"
-        },
-        {
-          "num": "#216",
-          "who": "Matías Rivero",
-          "what": "1 producto · 10 unidades",
-          "amount": "$U 16.500",
-          "tag": "Despachado"
-        }
-      ]
+      "filas": []
     },
     {
       "sel": "all",
@@ -392,16 +391,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -466,16 +465,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -533,16 +532,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -607,16 +606,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -695,16 +694,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -769,16 +768,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -805,7 +804,7 @@
     },
     {
       "sel": "riv",
-      "tab": "DES",
+      "tab": "BOR",
       "title": "Rivera",
       "sub": "3 por autorizar · 6 en la campaña",
       "lista": [
@@ -836,16 +835,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -895,16 +894,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -962,16 +961,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -1021,16 +1020,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -1095,15 +1094,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1139,14 +1138,14 @@
           "who": "Natalia Vidal",
           "what": "2 productos · 55 unidades",
           "amount": "$U 37.300",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#216",
           "who": "Matías Rivero",
           "what": "1 producto · 10 unidades",
           "amount": "$U 16.500",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#214",
@@ -1197,15 +1196,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1271,15 +1270,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1295,11 +1294,26 @@
           "0"
         ]
       ],
-      "filas": []
+      "filas": [
+        {
+          "num": "#219",
+          "who": "Natalia Vidal",
+          "what": "2 productos · 55 unidades",
+          "amount": "$U 37.300",
+          "tag": "Autorizado"
+        },
+        {
+          "num": "#216",
+          "who": "Matías Rivero",
+          "what": "1 producto · 10 unidades",
+          "amount": "$U 16.500",
+          "tag": "Autorizado"
+        }
+      ]
     },
     {
       "sel": "dept-art",
-      "tab": "DES",
+      "tab": "BOR",
       "title": "Departamento Artigas",
       "sub": "2 por autorizar · 6 en la campaña",
       "lista": [
@@ -1330,15 +1344,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1354,22 +1368,7 @@
           "0"
         ]
       ],
-      "filas": [
-        {
-          "num": "#219",
-          "who": "Natalia Vidal",
-          "what": "2 productos · 55 unidades",
-          "amount": "$U 37.300",
-          "tag": "Despachado"
-        },
-        {
-          "num": "#216",
-          "who": "Matías Rivero",
-          "what": "1 producto · 10 unidades",
-          "amount": "$U 16.500",
-          "tag": "Despachado"
-        }
-      ]
+      "filas": []
     },
     {
       "sel": "dept-art",
@@ -1404,15 +1403,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1471,15 +1470,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1538,15 +1537,15 @@
           "6"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "2"
         ],
         [
@@ -1597,15 +1596,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1634,7 +1633,7 @@
           "who": "Natalia Vidal",
           "what": "2 productos · 55 unidades",
           "amount": "$U 37.300",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#214",
@@ -1678,15 +1677,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1745,15 +1744,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1769,11 +1768,19 @@
           "0"
         ]
       ],
-      "filas": []
+      "filas": [
+        {
+          "num": "#219",
+          "who": "Natalia Vidal",
+          "what": "2 productos · 55 unidades",
+          "amount": "$U 37.300",
+          "tag": "Autorizado"
+        }
+      ]
     },
     {
       "sel": "art",
-      "tab": "DES",
+      "tab": "BOR",
       "title": "Artigas",
       "sub": "1 por autorizar · 3 en la campaña",
       "lista": [
@@ -1804,15 +1811,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1828,15 +1835,7 @@
           "0"
         ]
       ],
-      "filas": [
-        {
-          "num": "#219",
-          "who": "Natalia Vidal",
-          "what": "2 productos · 55 unidades",
-          "amount": "$U 37.300",
-          "tag": "Despachado"
-        }
-      ]
+      "filas": []
     },
     {
       "sel": "art",
@@ -1871,15 +1870,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1938,15 +1937,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -1997,15 +1996,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2056,15 +2055,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2093,7 +2092,7 @@
           "who": "Matías Rivero",
           "what": "1 producto · 10 unidades",
           "amount": "$U 16.500",
-          "tag": "Despachado"
+          "tag": "Autorizado"
         },
         {
           "num": "#205",
@@ -2137,15 +2136,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2204,15 +2203,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2228,11 +2227,19 @@
           "0"
         ]
       ],
-      "filas": []
+      "filas": [
+        {
+          "num": "#216",
+          "who": "Matías Rivero",
+          "what": "1 producto · 10 unidades",
+          "amount": "$U 16.500",
+          "tag": "Autorizado"
+        }
+      ]
     },
     {
       "sel": "bu",
-      "tab": "DES",
+      "tab": "BOR",
       "title": "Bella Unión",
       "sub": "1 por autorizar · 3 en la campaña",
       "lista": [
@@ -2263,15 +2270,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2287,15 +2294,7 @@
           "0"
         ]
       ],
-      "filas": [
-        {
-          "num": "#216",
-          "who": "Matías Rivero",
-          "what": "1 producto · 10 unidades",
-          "amount": "$U 16.500",
-          "tag": "Despachado"
-        }
-      ]
+      "filas": []
     },
     {
       "sel": "bu",
@@ -2330,15 +2329,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2389,15 +2388,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2456,15 +2455,15 @@
           "3"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "1"
         ],
         [
           "Autorizados",
-          "0"
-        ],
-        [
-          "Despachados",
           "1"
         ],
         [
@@ -2494,10 +2493,6 @@
         ],
         [
           "Autorizado",
-          ""
-        ],
-        [
-          "Despachado",
           ""
         ],
         [
@@ -2591,10 +2586,6 @@
           ""
         ],
         [
-          "Despachado",
-          ""
-        ],
-        [
           "Recibido",
           ""
         ]
@@ -2676,10 +2667,6 @@
         ],
         [
           "Autorizado",
-          ""
-        ],
-        [
-          "Despachado",
           ""
         ],
         [
@@ -2773,10 +2760,6 @@
           ""
         ],
         [
-          "Despachado",
-          ""
-        ],
-        [
           "Recibido",
           ""
         ]
@@ -2852,14 +2835,10 @@
         ],
         [
           "Autorizado",
-          ""
+          "✓"
         ],
         [
-          "Despachado",
-          ""
-        ],
-        [
-          "Recibido",
+          "Recibido · lo confirma Valentina",
           ""
         ]
       ],
@@ -2922,11 +2901,11 @@
       ],
       "canAct": false,
       "actNote": null,
-      "noteBox": null
+      "noteBox": "Autorizado el 15/10. Valentina lo marca como recibido desde el celular cuando le llegan los libros."
     },
     "#219": {
       "title": "Pedido #219",
-      "tag": "Despachado",
+      "tag": "Autorizado",
       "steps": [
         [
           "Por autorizar",
@@ -2937,11 +2916,7 @@
           "✓"
         ],
         [
-          "Despachado",
-          ""
-        ],
-        [
-          "Recibido",
+          "Recibido · lo confirma Natalia",
           ""
         ]
       ],
@@ -3010,11 +2985,11 @@
       ],
       "canAct": false,
       "actNote": null,
-      "noteBox": "La casa editora lo despachó el 12/10. Natalia lo marca como recibido desde el celular cuando le llegan los libros."
+      "noteBox": "Autorizado el 12/10. Natalia lo marca como recibido desde el celular cuando le llegan los libros."
     },
     "#216": {
       "title": "Pedido #216",
-      "tag": "Despachado",
+      "tag": "Autorizado",
       "steps": [
         [
           "Por autorizar",
@@ -3025,11 +3000,7 @@
           "✓"
         ],
         [
-          "Despachado",
-          ""
-        ],
-        [
-          "Recibido",
+          "Recibido · lo confirma Matías",
           ""
         ]
       ],
@@ -3092,7 +3063,7 @@
       ],
       "canAct": false,
       "actNote": null,
-      "noteBox": "La casa editora lo despachó el 11/10."
+      "noteBox": "Autorizado el 11/10. Matías lo marca como recibido desde el celular cuando le llegan los libros."
     },
     "#214": {
       "title": "Pedido #214",
@@ -3104,10 +3075,6 @@
         ],
         [
           "Autorizado",
-          "✓"
-        ],
-        [
-          "Despachado",
           "✓"
         ],
         [
@@ -3186,10 +3153,6 @@
         ],
         [
           "Autorizado",
-          "✓"
-        ],
-        [
-          "Despachado",
           "✓"
         ],
         [
@@ -3445,16 +3408,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -3488,16 +3451,16 @@
           "4"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "2"
         ],
         [
           "Autorizados",
           "1"
-        ],
-        [
-          "Despachados",
-          "0"
         ],
         [
           "Recibidos",
@@ -3519,8 +3482,8 @@
       "detalle": "Transferencia T-18"
     },
     {
-      "label": "A · 03 · DESPACHADOS · SEGUIMIENTO",
-      "screen": "35A · 03 DESPACHADOS · SEGUIMIENTO",
+      "label": "A · 03 · AUTORIZADOS · ESPERANDO QUE LLEGUE",
+      "screen": "35A · 03 AUTORIZADOS · ESPERANDO QUE LLEGUE",
       "title": "Todas las ciudades",
       "sub": "5 por autorizar · 12 en la campaña",
       "tabs": [
@@ -3529,16 +3492,16 @@
           "10"
         ],
         [
+          "Borradores",
+          "0"
+        ],
+        [
           "Por autorizar",
           "4"
         ],
         [
           "Autorizados",
-          "1"
-        ],
-        [
-          "Despachados",
-          "2"
+          "3"
         ],
         [
           "Recibidos",
@@ -3554,6 +3517,7 @@
         ]
       ],
       "filas": [
+        "#224",
         "#219",
         "#216"
       ],

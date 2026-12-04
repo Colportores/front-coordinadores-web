@@ -1,9 +1,16 @@
 import {
   LIMITE_DE_DEUDA_MAXIMO,
+  MAXIMO_DE_LA_NOTA_DEL_PEDIDO,
+  MAXIMO_DE_UNIDADES_POR_PRODUCTO,
   type CantidadAutorizada,
+  type ColportorParaPedir,
   type DatosDePedidos,
   type DecisionDeSolicitud,
+  type ParaCargarPedido,
+  type PedidoCargado,
   type PedidoDeColportor,
+  type PedidoNuevo,
+  type ProductoParaPedir,
   type SolicitudResuelta,
   type TipoDeSolicitud,
   type TransferenciaDeStock,
@@ -103,9 +110,11 @@ export function textoDeCuando(iso: string, ahora: Date): string {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Los estados de los dos: el de una transferencia autorizada o rechazada se llama como el de un pedido. */
-export type Estado = "PEND" | "AUT" | "DES" | "REC" | "RECH";
+export type Estado = "BOR" | "PEND" | "AUT" | "REC" | "RECH";
 
-const ESTADO_DE_PEDIDO = { POR_AUTORIZAR: "PEND", AUTORIZADO: "AUT", DESPACHADO: "DES", RECIBIDO: "REC", RECHAZADO: "RECH" } as const;
+// «Despachado» queda en el sistema pero no se usa (Cristian, 03/12, docs#249): un pedido que la base traiga despachado se ve
+// «Autorizado» (el colportor ya confirma lo recibido desde ahí) y no desaparece de la bandeja.
+const ESTADO_DE_PEDIDO = { BORRADOR: "BOR", POR_AUTORIZAR: "PEND", AUTORIZADO: "AUT", DESPACHADO: "AUT", RECIBIDO: "REC", RECHAZADO: "RECH" } as const;
 const ESTADO_DE_TRANSFERENCIA = { POR_AUTORIZAR: "PEND", AUTORIZADA: "AUT", RECHAZADA: "RECH" } as const;
 
 export interface Linea {
@@ -377,13 +386,13 @@ export function construirLista(mundo: Mundo, resuelto: AmbitoResuelto): ModeloLi
 // Pestañas y bandeja
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type Pestana = "ALL" | "PEND" | "AUT" | "DES" | "REC" | "RECH" | "TRF";
+export type Pestana = "ALL" | "BOR" | "PEND" | "AUT" | "REC" | "RECH" | "TRF";
 
 export const PESTANAS: ReadonlyArray<{ id: Pestana; rotulo: string }> = [
   { id: "ALL", rotulo: "Todos" },
+  { id: "BOR", rotulo: "Borradores" },
   { id: "PEND", rotulo: "Por autorizar" },
   { id: "AUT", rotulo: "Autorizados" },
-  { id: "DES", rotulo: "Despachados" },
   { id: "REC", rotulo: "Recibidos" },
   { id: "RECH", rotulo: "Rechazados" },
   { id: "TRF", rotulo: "Transferencias" },
@@ -406,14 +415,14 @@ export function textoDePestanaVacia(pestana: Pestana, lugar: string, transferenc
   switch (pestana) {
     case "ALL":
       return `Todavía no hay pedidos en ${lugar}. Cuando un colportor arme uno desde su teléfono, aparece acá.`;
+    case "BOR":
+      return `No tenés borradores en ${lugar}. Un pedido que cargues y no termines queda acá, y solo lo ves vos.`;
     case "PEND":
       return transferenciasPorAutorizar > 0
         ? `No hay pedidos por autorizar en ${lugar}. Tenés ${transferenciasPorAutorizar} ${transferenciasPorAutorizar === 1 ? "transferencia" : "transferencias"} por autorizar.`
         : `No hay pedidos por autorizar en ${lugar}.`;
     case "AUT":
       return `No hay pedidos autorizados en ${lugar}.`;
-    case "DES":
-      return `No hay pedidos despachados en ${lugar}.`;
     case "REC":
       return `No hay pedidos recibidos en ${lugar}.`;
     case "RECH":
@@ -423,7 +432,7 @@ export function textoDePestanaVacia(pestana: Pestana, lugar: string, transferenc
   }
 }
 
-export type Tono = "alerta" | "info" | "exito" | "peligro";
+export type Tono = "neutro" | "alerta" | "info" | "exito" | "peligro";
 
 export interface Etiqueta {
   texto: string;
@@ -443,12 +452,12 @@ export function etiquetaDe(s: Solicitud, limite: number | null): Etiqueta {
   if (superaElLimite(s, limite)) return { texto: "△ Supera el límite", tono: "alerta" };
   const femenino = s.tipo === "transferencia";
   switch (s.estado) {
+    case "BOR":
+      return { texto: "Borrador", tono: "neutro" };
     case "PEND":
       return { texto: "Por autorizar", tono: "alerta" };
     case "AUT":
       return { texto: femenino ? "Autorizada" : "Autorizado", tono: "info" };
-    case "DES":
-      return { texto: "Despachado", tono: "info" };
     case "REC":
       return { texto: "Recibido", tono: "exito" };
     case "RECH":
@@ -555,6 +564,8 @@ export interface Detalle {
   tituloContexto: string;
   contexto: FilaDeContexto[];
   puedeDecidir: boolean;
+  /** Es un borrador del coordinador: se autoriza, se edita o se elimina (no se rechaza: lo carga él). */
+  esBorrador: boolean;
   /** Un pedido por autorizar se puede autorizar con menos cantidad («Reducir cantidades»); una transferencia, no. */
   puedeReducir: boolean;
   /** `null` salvo cuando se está reduciendo. */
@@ -565,18 +576,24 @@ export interface Detalle {
   nombreCorto: string;
 }
 
+/** Lo cargó el coordinador a nombre del colportor: arranca en «Borrador» y no pasa por «Por autorizar». */
+const cargadoPorElCoordinador = (s: Solicitud) => s.pedido?.cargadoPorElCoordinador === true;
+
 function pasosDe(s: Solicitud): Paso[] {
   const secuencia: Array<[Estado, string]> =
     s.tipo === "transferencia"
       ? [["PEND", "Por autorizar"], s.estado === "RECH" ? ["RECH", "Rechazada"] : ["AUT", "Autorizada"]]
       : s.estado === "RECH"
         ? [["PEND", "Por autorizar"], ["RECH", "Rechazado"]]
-        : [["PEND", "Por autorizar"], ["AUT", "Autorizado"], ["DES", "Despachado"], ["REC", "Recibido"]];
-  const actual = secuencia.findIndex(([k]) => k === s.estado);
+        : [cargadoPorElCoordinador(s) ? ["BOR", "Borrador"] : ["PEND", "Por autorizar"], ["AUT", "Autorizado"], ["REC", "Recibido"]];
+  // Un pedido autorizado espera lo único que falta: que el colportor confirme lo recibido desde el celular (docs#249).
+  const espera = s.tipo === "pedido" && s.estado === "AUT";
+  const actual = secuencia.findIndex(([k]) => k === s.estado) + (espera ? 1 : 0);
   return secuencia.map(([k, rotulo], i) => {
     const termino = k === "REC" || k === "RECH" || (s.tipo === "transferencia" && k === "AUT");
-    const estado: Paso["estado"] = i < actual || (i === actual && termino) ? "hecho" : i === actual ? "actual" : "pendiente";
-    return { rotulo, estado, conLinea: i < secuencia.length - 1 };
+    const estado: Paso["estado"] = i < actual || (i === actual && termino && !(espera && k === "REC")) ? "hecho" : i === actual ? "actual" : "pendiente";
+    const dicho = espera && i === actual ? `${rotulo} · lo confirma ${primerNombre(s.colportor)}` : rotulo;
+    return { rotulo: dicho, estado, conLinea: i < secuencia.length - 1 };
   });
 }
 
@@ -592,10 +609,10 @@ function contextoDeUnPedido(s: Solicitud, limite: number | null): FilaDeContexto
   const deuda = monto(p.cuenta.deuda);
   const deposito = p.cuenta.ultimoDeposito;
   const enStock = p.stock.map((x) => `${x.nombre} ${cantidad(x.cantidad)}`).join(" · ");
-  const porAutorizarAun = s.estado === "PEND";
+  const porAutorizarAun = s.estado === "PEND" || s.estado === "BOR";
   return [
     // Una vez autorizado, la deuda de hoy ya lleva este pedido: «con este pedido» sería contarlo dos veces.
-    fila("Deuda actual", money(deuda), s.estado === "AUT" || s.estado === "DES" || s.estado === "REC" ? { nota: "incluye este pedido" } : {}),
+    fila("Deuda actual", money(deuda), s.estado === "AUT" || s.estado === "REC" ? { nota: "ya incluye este pedido" } : {}),
     // Los rótulos del retoque 42A (decisión del 24/11, P7 de #93: gana el canvas aprobado más reciente): el aviso de cuánto pasa
     // va en la fila de la deuda y el límite tiene su propia fila.
     ...(porAutorizarAun
@@ -651,9 +668,14 @@ function notaDeEstado(s: Solicitud): string | null {
     return null;
   }
   const nombre = primerNombre(s.colportor);
+  const propia = s.pedido?.nota ? ` Nota: “${s.pedido.nota}”.` : "";
   switch (s.estado) {
-    case "DES":
-      return `La casa editora lo despachó${el}. ${nombre} lo marca como recibido desde el celular cuando le llegan los libros.`;
+    case "BOR":
+      return `Mientras sea borrador no suma deuda y ${nombre} no lo ve.${propia}`;
+    case "AUT":
+      return cargadoPorElCoordinador(s)
+        ? `Lo cargaste y lo autorizaste vos.${propia} ${nombre} lo confirma como recibido desde el celular cuando le llegan los libros.`
+        : `Autorizado${el}. ${nombre} lo marca como recibido desde el celular cuando le llegan los libros.`;
     case "REC":
       return `${nombre} lo recibió${el}.`;
     case "RECH":
@@ -708,6 +730,7 @@ export function construirDetalle(mundo: Mundo, original: Solicitud, elegidas: Re
   }));
   const pasos = pasosDe(s);
   const pendiente = s.estado === "PEND";
+  const borrador = s.estado === "BOR";
   const unidadesPedidas = unidadesPedidasDe(s.lineas);
   const unidadesAutorizadas = unidadesDe(s.lineas);
   const reduccion: EstadoDeReduccion | null = reduciendo
@@ -723,6 +746,7 @@ export function construirDetalle(mundo: Mundo, original: Solicitud, elegidas: Re
     items,
     total: money(s.total),
     puedeDecidir: pendiente,
+    esBorrador: borrador,
     puedeReducir: sePuedeReducir(original),
     reduccion,
     nota: [notaDeReduccion, notaDeEstadoDe].filter((x) => x !== null).join(" ") || null,
@@ -747,7 +771,8 @@ export function construirDetalle(mundo: Mundo, original: Solicitud, elegidas: Re
   }
   const con = deudaConElPedido(s);
   const nombre = primerNombre(s.colportor);
-  const supera = limite !== null && superaElLimite(s, limite);
+  // El aviso del límite también va en el borrador (el canvas lo dibuja); la etiqueta de la fila no: ahí dice «Borrador».
+  const supera = limite !== null && (superaElLimite(s, limite) || (borrador && con > limite));
   let aviso: string | null = supera
     ? `Con este pedido la deuda queda en ${money(con)} y supera el límite de ${money(limite)} por ${money(con - limite)}. Podés autorizarlo igual.`
     : null;
@@ -773,7 +798,7 @@ export function construirDetalle(mundo: Mundo, original: Solicitud, elegidas: Re
   return {
     ...comun,
     titulo: `Pedido ${s.numero}`,
-    quien: `${s.colportor} · ${lugar} · enviado ${textoDeCuando(s.desde, ahora)}`,
+    quien: `${s.colportor} · ${lugar} · ${cargadoPorElCoordinador(s) ? "cargado por vos" : "enviado"} ${textoDeCuando(s.desde, ahora)}`,
     aviso,
     avisoTono,
     tituloItems: reduccion ? "LO QUE AUTORIZÁS" : autorizadoYReducido ? "LO QUE AUTORIZASTE" : "LO QUE PIDE",
@@ -997,4 +1022,214 @@ export function notaDelLimite(mundo: Mundo, nuevo: number): string {
         ? `Con ${money(nuevo)} ${antes === 1 ? "lo sigue pasando" : "1 lo pasa"}, por ${money(despues[0] - nuevo)}.`
         : `Con ${money(nuevo)} lo pasan ${despues.length}, el que más por ${money(Math.max(...despues) - nuevo)}.`;
   return `${hoy} ${con}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cargar un pedido a nombre del colportor (HU-STK-001, vista 35 grupo B; Cristian 03/12 y 04/12, docs#249)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Lo que el coordinador va armando en «Nuevo pedido a nombre de un colportor». `colportorId` vacío = sin elegir; `cantidades`
+ * son unidades por producto (`ProductoParaPedir.id`), y un producto en cero no está en el pedido. `borradorId` es el pedido
+ * que se está editando (uno ya guardado como borrador); `null` si es nuevo.
+ */
+export interface Formulario {
+  borradorId: string | null;
+  colportorId: string;
+  nota: string;
+  cantidades: Readonly<Record<string, number>>;
+}
+
+export const FORMULARIO_VACIO: Formulario = { borradorId: null, colportorId: "", nota: "", cantidades: {} };
+
+/** Una cantidad escrita o sumada, dentro de lo posible: entera, de cero al tope. */
+export const acotarUnidades = (n: number): number => Math.min(cantidad(n), MAXIMO_DE_UNIDADES_POR_PRODUCTO);
+
+export const formularioEstaVacio = (f: Formulario): boolean =>
+  f.colportorId === "" && f.nota.trim() === "" && Object.values(f.cantidades).every((c) => cantidad(c) === 0);
+
+/** Los productos con cantidad, en el orden del catálogo: lo que de verdad se pide. */
+export function lineasDelFormulario(f: Formulario, para: ParaCargarPedido): Array<{ producto: ProductoParaPedir; cantidad: number }> {
+  return para.productos.flatMap((producto) => {
+    const c = acotarUnidades(f.cantidades[producto.id] ?? 0);
+    return c > 0 ? [{ producto, cantidad: c }] : [];
+  });
+}
+
+export interface CuentaDelFormulario {
+  colportor: ColportorParaPedir | null;
+  unidades: number;
+  total: number;
+  /** Lo que debe hoy y cómo queda con el pedido; `null` mientras no se elige a quién. */
+  deuda: number | null;
+  deudaConElPedido: number | null;
+  /** El aviso de que con este pedido pasa el límite (solo avisa: se puede autorizar igual). */
+  aviso: string | null;
+}
+
+export function cuentaDelFormulario(f: Formulario, para: ParaCargarPedido, limite: number | null): CuentaDelFormulario {
+  const colportor = para.colportores.find((c) => c.id === f.colportorId) ?? null;
+  const lineas = lineasDelFormulario(f, para);
+  const total = lineas.reduce((suma, l) => suma + l.cantidad * monto(l.producto.costoUnitario), 0);
+  const unidades = lineas.reduce((suma, l) => suma + l.cantidad, 0);
+  const deuda = colportor ? monto(colportor.cuenta.deuda) : null;
+  const con = deuda === null ? null : deuda + total;
+  const aviso =
+    colportor && con !== null && limite !== null && con > limite
+      ? `Con este pedido la deuda de ${primerNombre(colportor.nombre)} queda en ${money(con)} y supera el límite de ${money(limite)} por ${money(con - limite)}. Podés autorizarlo igual.`
+      : null;
+  return { colportor, unidades, total, deuda, deudaConElPedido: con, aviso };
+}
+
+export interface FaltaDelFormulario {
+  colportor: boolean;
+  productos: boolean;
+  /** «Falta elegir el colportor y agregar al menos un producto.»; `null` si no falta nada. */
+  texto: string | null;
+}
+
+export function faltaDelFormulario(f: Formulario, para: ParaCargarPedido): FaltaDelFormulario {
+  const colportor = !para.colportores.some((c) => c.id === f.colportorId);
+  const productos = lineasDelFormulario(f, para).length === 0;
+  const partes = [colportor && "elegir el colportor", productos && "agregar al menos un producto"].filter(Boolean);
+  return { colportor, productos, texto: partes.length === 0 ? null : `Falta ${partes.join(" y ")}.` };
+}
+
+export const textoDeNotaMuyLarga = (nota: string): string | null =>
+  nota.trim().length > MAXIMO_DE_LA_NOTA_DEL_PEDIDO ? `La nota es muy larga: usá hasta ${MAXIMO_DE_LA_NOTA_DEL_PEDIDO} caracteres.` : null;
+
+/** Lo que se le manda a la base: solo ids, cantidades y la nota (el costo y la deuda los pone ella). */
+export function pedidoNuevoDe(f: Formulario, para: ParaCargarPedido, autorizar: boolean): PedidoNuevo {
+  const nota = f.nota.trim();
+  return {
+    ...(f.borradorId === null ? {} : { id: f.borradorId }),
+    colportorId: f.colportorId,
+    nota: nota === "" ? null : nota,
+    lineas: lineasDelFormulario(f, para).map((l) => ({ productoId: l.producto.id, nombre: l.producto.nombre, cantidad: l.cantidad })),
+    autorizar,
+  };
+}
+
+/** El formulario con lo que tiene un borrador, para «Editar». Una línea que ya no está en el catálogo no se puede editar y se pierde de la vista. */
+export function formularioDeBorrador(p: PedidoDeColportor, para: ParaCargarPedido): Formulario {
+  const cantidades: Record<string, number> = {};
+  for (const l of p.lineas) {
+    const producto = para.productos.find((x) => (l.productoId !== undefined ? x.id === l.productoId : x.nombre === l.nombre));
+    if (producto) cantidades[producto.id] = acotarUnidades(l.cantidad);
+  }
+  return { borradorId: p.id, colportorId: p.colportorId, nota: p.nota ?? "", cantidades };
+}
+
+/** El número que sigue al más alto de los pedidos de la bandeja («#232»): el que ve el coordinador mientras la base no contesta. */
+export function numeroProvisional(datos: DatosDePedidos): string {
+  const mayor = datos.pedidos.reduce((m, p) => Math.max(m, Number(/^#(\d+)$/.exec(p.numero)?.[1] ?? 0)), 0);
+  return `#${mayor + 1}`;
+}
+
+/**
+ * El pedido cargado como lo muestra la bandeja. Un borrador que se vuelve a guardar o se autoriza conserva su número; uno nuevo
+ * toma el que dio la base (`cargado.numero`) o, mientras no contesta, el que sigue.
+ */
+export function pedidoDelFormulario(
+  datos: DatosDePedidos,
+  f: Formulario,
+  estado: "BORRADOR" | "AUTORIZADO",
+  instante: string,
+  cargado?: PedidoCargado,
+  /** El id con que se ve un pedido nuevo mientras la base no contesta: distinto en cada uno, aunque se carguen en el mismo instante. */
+  idProvisional = `pedido-nuevo-${instante}`,
+): PedidoDeColportor | null {
+  const para = datos.paraCargarPedido;
+  const colportor = para?.colportores.find((c) => c.id === f.colportorId);
+  if (!para || !colportor) return null;
+  const anterior = f.borradorId === null ? undefined : datos.pedidos.find((p) => p.id === f.borradorId);
+  const lineas = lineasDelFormulario(f, para);
+  const nota = f.nota.trim();
+  return {
+    id: cargado?.id ?? f.borradorId ?? idProvisional,
+    numero: cargado?.numero ?? anterior?.numero ?? numeroProvisional(datos),
+    colportorId: colportor.id,
+    colportorNombre: colportor.nombre,
+    ciudadId: colportor.ciudadId,
+    estado,
+    enviadoEn: anterior?.enviadoEn ?? cargado?.cargadoEn ?? instante,
+    resueltoEn: estado === "AUTORIZADO" ? (cargado?.cargadoEn ?? instante) : null,
+    motivoDeRechazo: null,
+    lineas: lineas.map((l) => ({ productoId: l.producto.id, nombre: l.producto.nombre, cantidad: l.cantidad, costoUnitario: monto(l.producto.costoUnitario) })),
+    cuenta: { ...colportor.cuenta },
+    stock: lineas.map((l) => ({ nombre: l.producto.nombre, cantidad: cantidad(colportor.stock.find((x) => x.nombre === l.producto.nombre)?.cantidad ?? 0) })),
+    cargadoPorElCoordinador: true,
+    nota: nota === "" ? null : nota,
+  };
+}
+
+/** Mueve la deuda de un colportor en las cuentas de los pedidos y en la de la lista de a quién se le puede cargar. */
+function conDeudaMovida(datos: DatosDePedidos, colportorId: string, delta: number): DatosDePedidos {
+  const para = datos.paraCargarPedido;
+  return {
+    ...datos,
+    pedidos: conDeudaDe(datos.pedidos, colportorId, delta),
+    ...(para
+      ? {
+          paraCargarPedido: {
+            ...para,
+            colportores: para.colportores.map((c) => (c.id === colportorId ? { ...c, cuenta: { ...c.cuenta, deuda: monto(monto(c.cuenta.deuda) + delta) } } : c)),
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Deja el pedido cargado en la bandeja, en lugar del borrador que reemplaza si lo hay. Un pedido autorizado suma lo que cuesta a
+ * la deuda de quien lo pidió (en todas las cuentas que la muestran): lo que se sumó va en `efecto`, para devolverlo exacto.
+ */
+export function conPedidoCargado(datos: DatosDePedidos, pedido: PedidoDeColportor): { datos: DatosDePedidos; efecto: number } {
+  const sin = datos.pedidos.filter((p) => p.id !== pedido.id);
+  const base: DatosDePedidos = { ...datos, pedidos: [pedido, ...sin] };
+  if (pedido.estado !== "AUTORIZADO") return { datos: base, efecto: 0 };
+  const costo = totalDe(lineasDe(pedido.lineas));
+  return { datos: conDeudaMovida(base, pedido.colportorId, costo), efecto: costo };
+}
+
+/** Quita el pedido cargado y, si se había sumado a la deuda, la devuelve; con `anterior` el borrador que reemplazó vuelve a estar. */
+export function sinPedidoCargado(datos: DatosDePedidos, id: string, efecto: number, anterior?: PedidoDeColportor): DatosDePedidos {
+  const pedido = datos.pedidos.find((p) => p.id === id);
+  if (!pedido) return anterior ? { ...datos, pedidos: [anterior, ...datos.pedidos] } : datos;
+  // La deuda vuelve primero, sin el borrador que reemplazaba: ese ya traía la deuda de antes y no se toca.
+  const sin: DatosDePedidos = { ...datos, pedidos: datos.pedidos.filter((p) => p.id !== id) };
+  const devuelta = efecto === 0 ? sin : conDeudaMovida(sin, pedido.colportorId, -efecto);
+  return anterior ? { ...devuelta, pedidos: [anterior, ...devuelta.pedidos] } : devuelta;
+}
+
+/** Cambia el id y el número provisionales por los que dio la base, sin tocar nada más. */
+export function conPedidoConfirmado(datos: DatosDePedidos, idProvisional: string, cargado: PedidoCargado): DatosDePedidos {
+  return { ...datos, pedidos: datos.pedidos.map((p) => (p.id === idProvisional ? { ...p, id: cargado.id, numero: cargado.numero } : p)) };
+}
+
+/** Un borrador que se eliminó ya no está en la bandeja (nunca toca uno que no sea borrador). */
+export function sinBorrador(datos: DatosDePedidos, id: string): DatosDePedidos {
+  return { ...datos, pedidos: datos.pedidos.filter((p) => !(p.id === id && p.estado === "BORRADOR")) };
+}
+
+/** El aviso con «Deshacer» de un pedido que el coordinador cargó y autorizó en el mismo paso. */
+export function textoDeAltaDiferida(colportor: string, total: number): string {
+  return `Autorizaste el pedido de ${primerNombre(colportor)}: se suman ${money(total)} a su deuda cuando se cierre este aviso.`;
+}
+
+/** El borrador se puede autorizar tal cual solo si todos sus productos siguen en el catálogo: si no, se perdería una línea en silencio. */
+export const borradorCompleto = (p: PedidoDeColportor, para: ParaCargarPedido): boolean =>
+  p.lineas.length > 0 && p.lineas.every((l) => para.productos.some((x) => (l.productoId !== undefined ? x.id === l.productoId : x.nombre === l.nombre)));
+
+/**
+ * Qué se mira para que un pedido recién cargado se vea: el mismo ámbito si ya lo incluye, y si no la ciudad del pedido (o «sin
+ * ciudad»). Así «Autorizar» o «Guardar borrador» nunca deja al coordinador mirando una lista donde el pedido no está.
+ */
+export function ambitoParaVer(mundo: Mundo, ambito: Ambito, ciudadId: string | null): Ambito {
+  const ciudad = ciudadId === null ? undefined : mundo.ciudades.find((c) => c.id === ciudadId);
+  if (ambito.tipo === "todas") return ambito;
+  if (ambito.tipo === "ciudad" && ciudad?.id === ambito.ciudadId) return ambito;
+  if (ambito.tipo === "departamento" && ciudad?.claveDepartamento === ambito.clave) return ambito;
+  if (ambito.tipo === "sin-ciudad" && !ciudad) return ambito;
+  return ciudad ? { tipo: "ciudad", ciudadId: ciudad.id } : { tipo: "sin-ciudad" };
 }

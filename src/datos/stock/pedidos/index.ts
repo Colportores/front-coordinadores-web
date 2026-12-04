@@ -26,6 +26,7 @@ export type {
   CantidadAutorizada,
   CausaDeFalla,
   CiudadDePedidos,
+  ColportorParaPedir,
   CuentaDelColportor,
   DatosDePedidos,
   DecisionDeSolicitud,
@@ -35,7 +36,11 @@ export type {
   LineaDePedido,
   LineaDeTransferencia,
   LineaDeUnPedido,
+  ParaCargarPedido,
+  PedidoCargado,
   PedidoDeColportor,
+  PedidoNuevo,
+  ProductoParaPedir,
   ResultadoDeAccion,
   SolicitudResuelta,
   StockDelProducto,
@@ -43,7 +48,7 @@ export type {
   TransferenciaDeStock,
 } from "./contrato";
 
-export { LIMITE_DE_DEUDA_MAXIMO } from "./contrato";
+export { LIMITE_DE_DEUDA_MAXIMO, MAXIMO_DE_LA_NOTA_DEL_PEDIDO, MAXIMO_DE_UNIDADES_POR_PRODUCTO } from "./contrato";
 
 /**
  * Las acciones con la sesión de quien hace el pedido: en cada llamada, un cliente de `supabase-js` con las cookies. El módulo de

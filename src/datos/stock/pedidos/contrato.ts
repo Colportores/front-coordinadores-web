@@ -6,6 +6,9 @@
  *
  * Qué trae y qué no:
  * - Pedidos y transferencias de la campaña con su estado. El coordinador solo ve los de sus campañas (RLS).
+ * - El coordinador también carga un pedido a nombre del colportor (HU-STK-001, vista 35 grupo B, decisiones de Cristian del
+ *   03/12 y 04/12 en docs#249): lo autoriza en el mismo paso o lo deja en «Borrador», que solo ve quien lo cargó. Eso necesita
+ *   `paraCargarPedido` (a quién y qué se puede pedir) y `AccionesPedidos.cargarPedido`; ninguna RPC los da todavía.
  * - El costo unitario es el de la casa editora (`precio_base_compra`, que carga administración a mano; C12 sigue abierto):
  *   con él la vista calcula el total del pedido y cómo queda la deuda. El pedido no se arma acá (lo arma el colportor desde
  *   su teléfono, HU-STK-009).
@@ -17,8 +20,12 @@
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
-/** Los estados de un pedido, en el orden en que avanza (RECHAZADO sale del primero). */
-export type EstadoDePedido = "POR_AUTORIZAR" | "AUTORIZADO" | "DESPACHADO" | "RECIBIDO" | "RECHAZADO";
+/**
+ * Los estados de un pedido, en el orden en que avanza (RECHAZADO sale del primero). BORRADOR es el del pedido que el
+ * coordinador carga y todavía no autorizó. DESPACHADO queda en el sistema pero no se usa (Cristian, 03/12, docs#249): la
+ * vista lo muestra como «Autorizado» para que ningún pedido desaparezca de la bandeja.
+ */
+export type EstadoDePedido = "BORRADOR" | "POR_AUTORIZAR" | "AUTORIZADO" | "DESPACHADO" | "RECIBIDO" | "RECHAZADO";
 
 /** Una transferencia se autoriza (y ahí se ejecuta) o se rechaza. */
 export type EstadoDeTransferencia = "POR_AUTORIZAR" | "AUTORIZADA" | "RECHAZADA";
@@ -88,6 +95,10 @@ export interface PedidoDeColportor {
   cuenta: CuentaDelColportor;
   /** El stock actual de los productos que pide. */
   stock: StockDelProducto[];
+  /** Lo cargó el coordinador a nombre del colportor (origen COORDINADOR): no pasa por «Por autorizar». Ausente = lo armó el colportor. */
+  cargadoPorElCoordinador?: boolean;
+  /** La nota opcional de quien lo cargó («me lo pidió por teléfono»); solo en lo que carga el coordinador. */
+  nota?: string | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {
@@ -119,6 +130,32 @@ export interface TransferenciaDeStock {
 /** El límite de deuda más alto que se acepta (nueve cifras): lo que pasa de ahí es un error de tipeo. */
 export const LIMITE_DE_DEUDA_MAXIMO = 999_999_999;
 
+/** Un colportor al que el coordinador le puede cargar un pedido, con su cuenta para ver cómo queda con el pedido. */
+export interface ColportorParaPedir {
+  id: string;
+  nombre: string;
+  /** La ciudad de su zona; `null` si todavía no tiene zona. */
+  ciudadId: string | null;
+  cuenta: CuentaDelColportor;
+  /** Cuánto tiene de cada producto (por `nombre`); el que no figura cuenta como cero. */
+  stock: StockDelProducto[];
+}
+
+/** Un producto que se puede pedir (nunca un combo: se piden sus productos), con el costo de la casa editora. */
+export interface ProductoParaPedir {
+  id: string;
+  nombre: string;
+  categoria: "LIBRO" | "REVISTA";
+  /** El costo de la casa editora, en pesos, por unidad (dato del producto: nadie lo tipea en el pedido). */
+  costoUnitario: number;
+}
+
+/** A quién y qué se puede pedir al cargar un pedido a nombre del colportor. */
+export interface ParaCargarPedido {
+  colportores: ColportorParaPedir[];
+  productos: ProductoParaPedir[];
+}
+
 export interface DatosDePedidos {
   campaniaId: string;
   /** Límite de deuda por colportor, con el pedido incluido; `null` si no hay. Solo avisa. Único para toda la campaña. */
@@ -135,6 +172,8 @@ export interface DatosDePedidos {
   ciudades: CiudadDePedidos[];
   pedidos: PedidoDeColportor[];
   transferencias: TransferenciaDeStock[];
+  /** Con esto la vista ofrece «+ Cargar pedido»; ausente = la fuente no puede cargarlo y el botón queda como acción no disponible. */
+  paraCargarPedido?: ParaCargarPedido;
 }
 
 export interface FuenteDatosPedidos {
@@ -177,6 +216,35 @@ export interface SolicitudResuelta {
   cantidades?: CantidadAutorizada[];
 }
 
+/** El tope de unidades de un producto en un pedido que se carga: lo que pasa de ahí es un error de tipeo. */
+export const MAXIMO_DE_UNIDADES_POR_PRODUCTO = 9999;
+
+/** La nota opcional de un pedido que carga el coordinador: igual de corta que el motivo de un rechazo. */
+export const MAXIMO_DE_LA_NOTA_DEL_PEDIDO = 500;
+
+/**
+ * Un pedido que el coordinador carga a nombre del colportor. Sin `id` es uno nuevo; con `id` es un borrador que se vuelve a
+ * guardar o se autoriza. `autorizar` lo autoriza en el mismo paso (la autorización es solo para lo que pide el colportor,
+ * Cristian 04/12); sin él queda en BORRADOR, que no suma deuda y el colportor no ve. Solo ids y cantidades: el costo y la deuda
+ * los pone la base.
+ */
+export interface PedidoNuevo {
+  id?: string;
+  colportorId: string;
+  nota: string | null;
+  lineas: Array<{ productoId: string; nombre: string; cantidad: number }>;
+  autorizar: boolean;
+}
+
+/** Cómo quedó lo que se cargó: el número que le dio la base y el estado en que quedó. */
+export interface PedidoCargado {
+  id: string;
+  numero: string;
+  estado: "BORRADOR" | "AUTORIZADO";
+  /** Instante ISO en que quedó cargado. */
+  cargadoEn: string;
+}
+
 /** Por qué no se pudo guardar: sin conexión (se reintenta igual) o rechazado por el servidor (trae su texto). */
 export type CausaDeFalla = "sin-conexion" | "rechazado";
 
@@ -192,4 +260,11 @@ export interface AccionesPedidos {
    * límite de ESA campaña, no de la que haya elegido después en el topbar.
    */
   editarLimite?(limite: number | null, campaniaId?: string): Promise<ResultadoDeAccion<{ limiteDeDeuda: number | null }>>;
+  /**
+   * Carga un pedido a nombre del colportor (HU-STK-001): lo guarda como borrador o lo autoriza en el mismo paso, según
+   * `autorizar`. Si la fuente no lo trae, la vista deja «+ Cargar pedido» como una acción no disponible.
+   */
+  cargarPedido?(pedido: PedidoNuevo): Promise<ResultadoDeAccion<PedidoCargado>>;
+  /** Borra un borrador que cargó el coordinador (nunca uno que ya se autorizó). */
+  eliminarBorrador?(id: string): Promise<ResultadoDeAccion<{ id: string }>>;
 }

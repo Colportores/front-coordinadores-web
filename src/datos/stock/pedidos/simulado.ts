@@ -2,20 +2,25 @@ import { hoyEnMontevideo, sumarDias } from "@/lib/dias";
 
 import {
   LIMITE_DE_DEUDA_MAXIMO,
+  MAXIMO_DE_LA_NOTA_DEL_PEDIDO,
+  MAXIMO_DE_UNIDADES_POR_PRODUCTO,
   type AccionesPedidos,
   type CiudadDePedidos,
   type DatosDePedidos,
   type EstadoDePedido,
+  type ColportorParaPedir,
   type FuenteDatosPedidos,
   type LineaDePedido,
   type PedidoDeColportor,
+  type ProductoParaPedir,
   type StockDelProducto,
   type TransferenciaDeStock,
 } from "./contrato";
 
 /**
  * Datos de ejemplo de la vista 35 (`35 Pedidos y Transferencias.dc.html`): los diez pedidos y las dos transferencias del
- * canvas, de tres ciudades, con el límite de $U 50.000. Las fechas son relativas a `ahora` (como en el canvas, «hace 3 h»,
+ * canvas, de tres ciudades, con el límite de $U 50.000. Desde el 03/12 el pedido autorizado ya no pasa por «Despachado» (docs#249): los dos
+ * que el canvas viejo tenía despachados están autorizados. Las fechas son relativas a `ahora` (como en el canvas, «hace 3 h»,
  * «ayer» y los días de más atrás), así que el ejemplo no queda congelado en la hora del build. `canvas-35.json` (salida del
  * script del canvas) se compara contra esto en los tests de la vista.
  */
@@ -27,6 +32,16 @@ const CIUDADES: CiudadDePedidos[] = [
 ];
 
 export const LIMITE_DE_EJEMPLO = 50_000;
+
+/** Lo que se puede pedir al cargar un pedido a nombre del colportor: el costo es el de la casa editora y nadie lo tipea. */
+const PRODUCTOS: ProductoParaPedir[] = [
+  { id: "producto-la-gran-esperanza", nombre: "La Gran Esperanza", categoria: "LIBRO", costoUnitario: 1450 },
+  { id: "producto-el-deseado", nombre: "El Deseado de Todas las Gentes", categoria: "LIBRO", costoUnitario: 1980 },
+  { id: "producto-historias-para-ninos", nombre: "Historias para Niños", categoria: "LIBRO", costoUnitario: 1650 },
+  { id: "producto-vida-sana", nombre: "Vida Sana · 3 tomos", categoria: "LIBRO", costoUnitario: 2900 },
+  { id: "producto-revista-vida-feliz", nombre: "Revista Vida Feliz", categoria: "REVISTA", costoUnitario: 190 },
+  { id: "producto-revista-salud-y-hogar", nombre: "Revista Salud y Hogar", categoria: "REVISTA", costoUnitario: 190 },
+];
 
 const slug = (nombre: string) =>
   nombre
@@ -103,11 +118,11 @@ export function crearDatosDePedidosSimulados(ahora: Date = new Date()): DatosDeP
       [["La Gran Esperanza", 12, 1450]],
       { deuda: 31_000, porCobrar: 7300, librosPorEntregar: 0, deposito: [6, 10_000] },
       [["La Gran Esperanza", 3]]),
-    pedido("#219", "Natalia Vidal", "artigas", "DESPACHADO", haceDias(hoy, 10), haceDias(hoy, 10, "16:00"),
+    pedido("#219", "Natalia Vidal", "artigas", "AUTORIZADO", haceDias(hoy, 10), haceDias(hoy, 10, "16:00"),
       [["El Deseado de Todas las Gentes", 15, 1980], ["Revista Salud y Hogar", 40, 190]],
       { deuda: 29_400, porCobrar: 5200, librosPorEntregar: 1, deposito: [4, 20_000] },
       [["El Deseado", 4], ["revistas", 12]]),
-    pedido("#216", "Matías Rivero", "bella-union", "DESPACHADO", haceDias(hoy, 11), haceDias(hoy, 11, "16:00"),
+    pedido("#216", "Matías Rivero", "bella-union", "AUTORIZADO", haceDias(hoy, 11), haceDias(hoy, 11, "16:00"),
       [["Historias para Niños", 10, 1650]],
       { deuda: 21_000, porCobrar: 4300, librosPorEntregar: 0, deposito: [7, 8000] },
       [["Historias para Niños", 1]]),
@@ -157,6 +172,29 @@ export function crearDatosDePedidosSimulados(ahora: Date = new Date()): DatosDeP
     },
   ];
 
+  // A quién se le puede cargar un pedido: los colportores de los pedidos (con la cuenta que ya tienen) y dos que todavía no pidieron.
+  const colportores: ColportorParaPedir[] = [];
+  for (const p of pedidos) {
+    if (colportores.some((c) => c.id === p.colportorId)) continue;
+    colportores.push({ id: p.colportorId, nombre: p.colportorNombre, ciudadId: p.ciudadId, cuenta: { ...p.cuenta }, stock: p.stock.map((x) => ({ ...x })) });
+  }
+  colportores.push(
+    {
+      id: slug("Joaquín Duarte"),
+      nombre: "Joaquín Duarte",
+      ciudadId: "rivera",
+      cuenta: { deuda: 12_400, porCobrar: 3900, librosPorEntregar: 2, ultimoDeposito: dep(2, 7000) },
+      stock: stock([["La Gran Esperanza", 1], ["Revista Vida Feliz", 2]]),
+    },
+    {
+      id: slug("Micaela Rodríguez"),
+      nombre: "Micaela Rodríguez",
+      ciudadId: "rivera",
+      cuenta: { deuda: 9800, porCobrar: 2100, librosPorEntregar: 0, ultimoDeposito: null },
+      stock: stock([["Revista Vida Feliz", 14]]),
+    },
+  );
+
   return {
     campaniaId: "campania-primavera-2026",
     campaniaNombre: "Primavera 2026",
@@ -165,6 +203,7 @@ export function crearDatosDePedidosSimulados(ahora: Date = new Date()): DatosDeP
     ciudades: CIUDADES.map((c) => ({ ...c })),
     pedidos,
     transferencias,
+    paraCargarPedido: { colportores, productos: PRODUCTOS.map((x) => ({ ...x })) },
   };
 }
 
@@ -179,7 +218,32 @@ export const fuentePedidosSimulada: FuenteDatosPedidos = {
  * serán las RPC de la bandeja (backend-supabase#104), con las mismas respuestas.
  */
 export function crearAccionesSimuladas(): AccionesPedidos {
+  let ultimoNumero = 0;
   return {
+    async cargarPedido(pedido) {
+      // Las mismas reglas que la base: a nombre de alguien, con al menos un producto y cantidades enteras de 1 a 9.999.
+      if (pedido.colportorId.trim() === "") return { ok: false, causa: "rechazado", mensaje: "Elegí a quién es el pedido." };
+      const validas = pedido.lineas.every((l) => Number.isInteger(l.cantidad) && l.cantidad >= 1 && l.cantidad <= MAXIMO_DE_UNIDADES_POR_PRODUCTO);
+      if (pedido.lineas.length === 0 || !validas) {
+        return { ok: false, causa: "rechazado", mensaje: "Agregá al menos un producto, con cantidades de 1 a 9.999." };
+      }
+      if (pedido.nota !== null && pedido.nota.length > MAXIMO_DE_LA_NOTA_DEL_PEDIDO) {
+        return { ok: false, causa: "rechazado", mensaje: `La nota es muy larga: usá hasta ${MAXIMO_DE_LA_NOTA_DEL_PEDIDO} caracteres.` };
+      }
+      ultimoNumero += 1;
+      return {
+        ok: true,
+        valor: {
+          id: pedido.id ?? `pedido-nuevo-${ultimoNumero}`,
+          numero: `#${231 + ultimoNumero}`,
+          estado: pedido.autorizar ? "AUTORIZADO" : "BORRADOR",
+          cargadoEn: new Date().toISOString(),
+        },
+      };
+    },
+    async eliminarBorrador(id) {
+      return { ok: true, valor: { id } };
+    },
     async decidir(decision) {
       const esPedido = decision.tipo === "pedido";
       if (decision.accion === "rechazar" && decision.motivo.trim() === "") {

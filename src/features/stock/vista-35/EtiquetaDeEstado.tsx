@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import type { Etiqueta, Tono } from "./modelo";
 
 const TONOS: Record<Tono, string> = {
+  neutro: "bg-superficie-suave text-tinta-2",
   alerta: "bg-alerta-fondo text-alerta",
   info: "bg-marca-clara text-marca-media",
   exito: "bg-exito-fondo text-exito",
