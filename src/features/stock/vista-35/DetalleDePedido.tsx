@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { AccionNoDisponible } from "@/components/AccionNoDisponible";
 import { cn } from "@/lib/utils";
 
 import { EtiquetaDeEstado } from "./EtiquetaDeEstado";
+import { PIE_FIJO } from "./FormularioDePedido";
 import { MAXIMO_DEL_MOTIVO, validarMotivo, type Detalle } from "./modelo";
 
 const BOTON =
@@ -211,6 +212,21 @@ export function DetalleDePedido({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const confirmacion = useRef<HTMLDivElement>(null);
+  const botonEliminar = useRef<HTMLButtonElement>(null);
+  // Qué recibe el foco tras abrir o cerrar la confirmación de eliminar (el botón que se tocó se desmonta: sin esto el foco cae al <body>).
+  const focoDeEliminar = useRef<"confirmar" | "boton" | null>(null);
+  useEffect(() => {
+    const destino = focoDeEliminar.current;
+    if (!destino) return;
+    focoDeEliminar.current = null;
+    if (destino === "confirmar") {
+      confirmacion.current?.scrollIntoView?.({ block: "nearest" });
+      confirmacion.current?.querySelector<HTMLElement>('[data-foco="cancelar-eliminar"]')?.focus();
+    } else {
+      botonEliminar.current?.focus();
+    }
+  }, [confirmandoEliminar]);
   const idMotivo = useId();
   const idError = `${idMotivo}-error`;
   const quien = detalle.tipo === "pedido" ? "pedido" : "transferencia";
@@ -365,7 +381,7 @@ export function DetalleDePedido({
       </div>
 
       {detalle.puedeDecidir && !rechazando && !detalle.reduccion && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
           <button
             type="button"
             data-foco="autorizar"
@@ -400,7 +416,7 @@ export function DetalleDePedido({
       )}
 
       {detalle.puedeDecidir && !rechazando && detalle.reduccion && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
           <button
             type="button"
             data-foco="autorizar"
@@ -421,7 +437,7 @@ export function DetalleDePedido({
       )}
 
       {detalle.esBorrador && !confirmandoEliminar && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
           <button
             type="button"
             data-foco="autorizar"
@@ -445,9 +461,13 @@ export function DetalleDePedido({
           {alEliminarBorrador && (
             <button
               type="button"
+              ref={botonEliminar}
               data-foco="eliminar-borrador"
               aria-label={`Eliminar borrador de ${detalle.nombreCorto}`}
-              onClick={() => setConfirmandoEliminar(true)}
+              onClick={() => {
+                focoDeEliminar.current = "confirmar";
+                setConfirmandoEliminar(true);
+              }}
               className={cn(BOTON, "border-borde bg-superficie text-peligro")}
             >
               Eliminar borrador
@@ -457,13 +477,16 @@ export function DetalleDePedido({
       )}
 
       {detalle.esBorrador && confirmandoEliminar && (
-        <div role="group" aria-label="Eliminar el borrador" className="flex flex-col gap-2 rounded-control border border-borde p-3">
+        <div ref={confirmacion} role="group" aria-label="Eliminar el borrador" className={cn("flex flex-col gap-2", PIE_FIJO)}>
           <p className="text-chico text-pretty text-tinta">¿Eliminás este borrador? No suma deuda, pero no se puede recuperar.</p>
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
               data-foco="cancelar-eliminar"
-              onClick={() => setConfirmandoEliminar(false)}
+              onClick={() => {
+                focoDeEliminar.current = "boton";
+                setConfirmandoEliminar(false);
+              }}
               className={cn(BOTON, "min-h-9 border-transparent bg-transparent text-marca-media")}
             >
               Cancelar
@@ -484,7 +507,7 @@ export function DetalleDePedido({
       )}
 
       {detalle.puedeDecidir && rechazando && (
-        <div className="flex flex-col gap-2 rounded-control border border-borde p-3">
+        <div className={cn("flex flex-col gap-2", PIE_FIJO)}>
           <label htmlFor={idMotivo} className="text-etiqueta font-semibold tracking-etiqueta text-peligro">
             MOTIVO DEL RECHAZO · OBLIGATORIO
           </label>

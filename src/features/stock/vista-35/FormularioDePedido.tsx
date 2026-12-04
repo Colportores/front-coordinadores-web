@@ -17,6 +17,9 @@ import {
 const BOTON =
   "inline-flex min-h-9 cursor-pointer items-center justify-center rounded-control border px-3.5 text-chico font-semibold whitespace-nowrap focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
 
+/** El pie con los botones queda a la vista aunque el formulario sea más alto que el panel (se desplaza lo de arriba, no los botones). */
+export const PIE_FIJO = "sticky bottom-0 z-10 -mx-[18px] -mb-4 border-t border-borde bg-superficie px-[18px] py-3";
+
 const BOTON_DE_CANTIDAD =
   "grid size-8 flex-none cursor-pointer place-items-center text-[15px] font-semibold text-marca focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:text-grafico-neutro";
 
@@ -164,16 +167,18 @@ export function FormularioDePedido({
             data-foco="nota"
             type="text"
             value={formulario.nota}
-            maxLength={MAXIMO_DE_LA_NOTA_DEL_PEDIDO}
             placeholder="Ej.: me lo pidió por teléfono"
             aria-invalid={notaLarga ? true : undefined}
-            aria-describedby={notaLarga ? `${id}-nota-error` : undefined}
+            aria-describedby={notaLarga ? `${id}-nota-contador ${id}-nota-error` : `${id}-nota-contador`}
             onChange={(e) => alCambiar({ ...formulario, nota: e.target.value })}
             className={cn(
               "min-h-9 w-full min-w-0 rounded-control border bg-superficie px-2.5 text-cuerpo text-tinta placeholder:text-tinta-suave focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none",
               notaLarga ? "border-peligro" : "border-grafico-neutro",
             )}
           />
+          <span id={`${id}-nota-contador`} className={cn("self-end font-mono text-[10.5px]", notaLarga ? "font-semibold text-peligro" : "text-tinta-suave")}>
+            {formulario.nota.trim().length}/{MAXIMO_DE_LA_NOTA_DEL_PEDIDO}
+          </span>
           {notaLarga && (
             <span id={`${id}-nota-error`} role="alert" className="text-[11.5px] font-semibold text-peligro">
               {notaLarga}
@@ -251,7 +256,10 @@ export function FormularioDePedido({
                       inputMode="numeric"
                       aria-label={`Cantidad de ${producto.nombre}`}
                       value={String(unidades)}
-                      onChange={(e) => poner(producto.id, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                      // Una tecla que no es dígito («.», «-», letras) se ignora: no se juntan los dígitos que quedan («1.5» no es 15).
+                      onChange={(e) => {
+                        if (/^\d*$/.test(e.target.value)) poner(producto.id, Number(e.target.value) || 0);
+                      }}
                       onFocus={(e) => e.target.select()}
                       className="h-full min-w-0 flex-1 bg-transparent text-center font-mono text-[13px] font-semibold text-tinta focus-visible:outline-2 focus-visible:outline-acento"
                     />
@@ -316,7 +324,7 @@ export function FormularioDePedido({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+      <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
         <button
           type="button"
           data-foco="autorizar-formulario"

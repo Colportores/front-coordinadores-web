@@ -596,9 +596,18 @@ describe("casos límite del formulario", () => {
     const c = cantidad("La Gran Esperanza");
     await escribir(c, "abc");
     expect(c).toHaveValue("0");
+    await escribir(c, "12");
+    expect(c).toHaveValue("12");
+    // Lo que no es dígito se ignora (no se juntan los que quedan): «1.5» no es 15 y «-5» no es 5 (decisión del mapa, QA de #246).
     await escribir(c, "12 libros");
     expect(c).toHaveValue("12");
+    await escribir(c, "1.5");
+    expect(c).toHaveValue("12");
     await escribir(c, "-5");
+    expect(c).toHaveValue("12");
+    await escribir(c, "");
+    expect(c).toHaveValue("0");
+    await escribir(c, "5");
     expect(c).toHaveValue("5");
     await escribir(c, "999999");
     expect(c).toHaveValue("9999");
@@ -646,13 +655,55 @@ describe("casos límite del formulario", () => {
     expect(cantidad("La Gran Esperanza")).toHaveValue("4");
   });
 
-  it("la nota es opcional, no se manda vacía y se corta en 500 caracteres", async () => {
+  it("la nota lleva un contador n/500: pasarse marca el error y no deja autorizar ni guardar, sin perder lo escrito", async () => {
     const a = acciones();
     montar(a);
     await abrirFormulario();
     await escribir(within(formulario()).getByLabelText("Colportor"), "joaquin-duarte");
     await escribir(cantidad("La Gran Esperanza"), "1");
-    expect(within(formulario()).getByLabelText(/^Nota/)).toHaveAttribute("maxlength", "500");
+    const nota = within(formulario()).getByLabelText(/^Nota/);
+    expect(nota).not.toHaveAttribute("maxlength");
+    expect(within(formulario()).getByText("0/500")).toBeInTheDocument();
+
+    await escribir(nota, "x".repeat(500));
+    expect(within(formulario()).getByText("500/500")).toBeInTheDocument();
+    expect(within(formulario()).queryByText(/La nota es muy larga/)).not.toBeInTheDocument();
+
+    await escribir(nota, "x".repeat(700));
+    expect(within(formulario()).getByText("700/500")).toBeInTheDocument();
+    expect(within(formulario()).getByText("La nota es muy larga: usá hasta 500 caracteres.")).toBeInTheDocument();
+    expect(nota).toHaveAttribute("aria-invalid", "true");
+    await guardarElBorrador();
+    await autorizarDelFormulario();
+    expect(a.cargarPedido).not.toHaveBeenCalled();
+    expect(nota).toHaveFocus();
+    expect(nota).toHaveValue("x".repeat(700));
+
+    await escribir(nota, "x".repeat(500));
+    await guardarElBorrador();
+    await vaciar();
+    expect(a.cargarPedido).toHaveBeenCalledTimes(1);
+  });
+
+  it("los botones del formulario y los del detalle quedan fijos al pie del panel (no se pierden al desplazar)", async () => {
+    montar();
+    await abrirFormulario();
+    const pie = within(formulario()).getByRole("button", { name: "Autorizar" }).parentElement!;
+    expect(pie).toHaveClass("sticky", "bottom-0");
+    expect(within(formulario()).getByRole("button", { name: "Guardar borrador" }).parentElement).toBe(pie);
+    await tocar(within(formulario()).getByRole("button", { name: "Cerrar sin guardar" }));
+    await tocar(fila("#231"));
+    expect(within(detalle("Pedido #231")).getByRole("button", { name: /^Autorizar/ }).parentElement).toHaveClass("sticky", "bottom-0");
+    await tocar(within(detalle("Pedido #231")).getByRole("button", { name: /^Rechazar/ }));
+    expect(within(detalle("Pedido #231")).getByRole("button", { name: "Confirmar rechazo" }).closest(".sticky")).not.toBeNull();
+  });
+
+  it("la nota es opcional y no se manda vacía", async () => {
+    const a = acciones();
+    montar(a);
+    await abrirFormulario();
+    await escribir(within(formulario()).getByLabelText("Colportor"), "joaquin-duarte");
+    await escribir(cantidad("La Gran Esperanza"), "1");
     await escribir(within(formulario()).getByLabelText(/^Nota/), "   ");
     await guardarElBorrador();
     await vaciar();

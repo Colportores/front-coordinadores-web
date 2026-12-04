@@ -71,14 +71,14 @@ describe("QA #94 · foco al pedir la confirmación de «Eliminar borrador»", ()
 
   // Verificado en Chromium (1280×800): al tocar «Eliminar borrador» el botón se desmonta, el foco cae al <body> y el bloque de
   // confirmación queda debajo del borde visible del panel (top 800 de 800): quien usa teclado o lector no sabe que hay que confirmar.
-  it.skip("QA #94: el foco cae al <body> al tocar «Eliminar borrador»; debe pasar al bloque de confirmación (DetalleDePedido.tsx, confirmandoEliminar)", async () => {
+  it("al tocar «Eliminar borrador» el foco pasa al bloque de confirmación (a «Cancelar») y no cae al <body>", async () => {
     await conBorrador();
     await tocar(screen.getByRole("button", { name: /^Eliminar borrador de/ }));
     const confirmacion = screen.getByRole("group", { name: "Eliminar el borrador" });
     expect(confirmacion.contains(document.activeElement)).toBe(true);
   });
 
-  it.skip("QA #94: tras «Cancelar» la confirmación el foco cae al <body>; debe volver a «Eliminar borrador» (DetalleDePedido.tsx)", async () => {
+  it("tras «Cancelar» la confirmación el foco vuelve a «Eliminar borrador»", async () => {
     await conBorrador();
     await tocar(screen.getByRole("button", { name: /^Eliminar borrador de/ }));
     await tocar(screen.getByRole("button", { name: "Cancelar" }));
