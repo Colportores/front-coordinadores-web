@@ -1,4 +1,5 @@
 import type { CiudadHoras, ColportorHoras, DatosHoras, Fecha, FuenteDatosReportes, VentasDelDia } from "@/datos/reportes/contrato";
+import { bajaDeCuentaDe, type BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisoria";
 import { ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
@@ -45,6 +46,8 @@ import { diasEntre, esDiaIso, hoyEnMontevideo, lunesDe, sumarDias } from "@/lib/
  *   · La RPC solo devuelve a quienes tienen horas, así que la lista se completa con `zonas_por_colportor()` (0047/0062, la
  *     que usa Equipo): quien está inscripto y todavía no cerró ninguna jornada figura igual, con guion, en su ciudad o en
  *     «Sin zona asignada» (decisión del 25/10, P2 de los pendientes de #60). Quien ya figura por sus horas no se toca.
+ *   · Esa misma lista dice quién tiene la cuenta dada de baja (0219, backend-supabase#343): sigue en el reporte y lleva
+ *     `cuentaDadaDeBaja` (cuándo y quién la dio) para el aviso «<nombre> eliminó su cuenta» (front-coordinadores-web#242).
  *
  * `sinDatosDesde` (decisión de Cristian del 25/10, «Sin datos»): el último día con horas, cuando pasaron `DIAS_SIN_DATOS`
  * o más días de trabajo seguidos (lunes a sábado) sin horas desde ese día, sin contar hoy; si no, `null`. Quien nunca
@@ -181,7 +184,12 @@ function ventasConDiasTrabajados(a: ColportorAcumulado): Record<Fecha, VentasDel
   return ventas;
 }
 
-function ordenarColportores(colportores: Map<string, ColportorAcumulado>, hoy: Fecha, ultimoDia: Fecha): ColportorHoras[] {
+function ordenarColportores(
+  colportores: Map<string, ColportorAcumulado>,
+  hoy: Fecha,
+  ultimoDia: Fecha,
+  bajas: ReadonlyMap<string, BajaDeCuenta>,
+): ColportorHoras[] {
   return [...colportores.values()]
     .sort((a, b) => COLLATOR.compare(a.apellido, b.apellido) || COLLATOR.compare(a.nombreSolo, b.nombreSolo))
     .map(
@@ -192,6 +200,8 @@ function ordenarColportores(colportores: Map<string, ColportorAcumulado>, hoy: F
         acompaniadasPorDia: a.acompaniadasPorDia,
         ventasPorDia: ventasConDiasTrabajados(a),
         sinDatosDesde: sinDatosDesde(a.horasPorDia, hoy, ultimoDia),
+        // Quien figura por sus horas o sus ventas y tiene la cuenta dada de baja (0219, #343) lleva la marca igual.
+        ...(bajas.has(a.id) ? { cuentaDadaDeBaja: bajas.get(a.id) } : {}),
       }),
     );
 }
@@ -296,7 +306,11 @@ export function crearFuenteReportesRpc(
     }
 
     // Los inscriptos que todavía no tienen ninguna jornada cerrada figuran sin horas (guion), en su ciudad o sin zona.
+    // `zonas_por_colportor()` también dice quién tiene la cuenta dada de baja (0219): la marca va a todos los que figuran.
+    const bajas = new Map<string, BajaDeCuenta>();
     for (const fila of filas(RPC_INSCRIPTOS, inscriptos)) {
+      const baja = bajaDeCuentaDe(RPC_INSCRIPTOS, fila);
+      if (baja) bajas.set(cadena(RPC_INSCRIPTOS, fila, "colportor_id"), baja);
       if (presentes.has(cadena(RPC_INSCRIPTOS, fila, "colportor_id"))) continue;
       colportorDe(RPC_INSCRIPTOS, grupoDe(RPC_INSCRIPTOS, fila), fila);
     }
@@ -305,7 +319,7 @@ export function crearFuenteReportesRpc(
       id: c.id,
       nombre: c.nombre,
       departamento,
-      colportores: ordenarColportores(c.colportores, hoy, hasta),
+      colportores: ordenarColportores(c.colportores, hoy, hasta, bajas),
     });
 
     const lista = [...ciudades.values()]

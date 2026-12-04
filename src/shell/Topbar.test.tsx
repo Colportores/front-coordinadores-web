@@ -22,7 +22,8 @@ function renderTopbar(modoDev: boolean) {
 describe("Topbar", () => {
   it("muestra la marca, la insignia y los datos del coordinador", () => {
     renderTopbar(false);
-    expect(screen.getByText("Colportaje")).toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).getByRole("link", { name: "Colportores, ir al Inicio" })).toHaveAttribute("href", "/inicio");
+    expect(screen.queryByText("UU")).toBeNull();
     expect(screen.getByText("COORDINADOR")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Cuenta: Coordinador de ejemplo" })).toHaveTextContent("MP");
   });

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { NextConfig } from "next";
 
 import { demoSupabaseDevActivo } from "./src/config/flags";
@@ -26,10 +29,29 @@ const buildDePages = process.env.DEPLOY_PAGES === "1";
 // prende `npm run build:demo-supabase` (scripts/build-demo-supabase.mjs) con NEXT_PUBLIC_DEMO_SUPABASE_DEV=1; ningún otro build.
 const buildDeDemo = demoSupabaseDevActivo();
 
+// Versión que corre (releases, docs/releases.md): la `version` de package.json (la sube release-please) y el commit del build,
+// para mostrarlos en el menú de la cuenta y en la meta `app-version` (src/config/version.ts). Sin versión legible no se define:
+// la pantalla no muestra nada en vez de un número inventado.
+function versionDeLaAplicacion(): string | undefined {
+  try {
+    const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version?: unknown };
+    return typeof version === "string" && version ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const commitDelBuild = process.env.NEXT_PUBLIC_APP_COMMIT ?? process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA;
+const entornoDeVersion: Record<string, string> = {
+  ...(versionDeLaAplicacion() ? { NEXT_PUBLIC_APP_VERSION: versionDeLaAplicacion() as string } : {}),
+  ...(commitDelBuild ? { NEXT_PUBLIC_APP_COMMIT: commitDelBuild } : {}),
+};
+
 const nextConfig: NextConfig = {
   // lib-mapa (tokens y regla del borde del mapa compartido con el celular) se instala desde GitHub por tag y trae fuentes
   // TypeScript sin compilar: las compila Next, como las del panel.
   transpilePackages: ["@colportores/lib-mapa"],
+  // Con el sitio de prueba (Pages) se suman sus dos variables en el `env` de más abajo.
+  env: entornoDeVersion,
   ...(buildDeDemo
     ? {
         output: "standalone" as const,
@@ -48,7 +70,7 @@ const nextConfig: NextConfig = {
         images: { unoptimized: true },
         // Variables que el código lee con `process.env.NEXT_PUBLIC_*` (se incrustan en el build; las condiciones
         // literales sobre ellas podan el código que solo sirve con servidor, como las server actions).
-        env: { NEXT_PUBLIC_DEPLOY_PAGES: "1", NEXT_PUBLIC_BASE_PATH: BASE_PATH_PAGES },
+        env: { ...entornoDeVersion, NEXT_PUBLIC_DEPLOY_PAGES: "1", NEXT_PUBLIC_BASE_PATH: BASE_PATH_PAGES },
       }
     : {}),
 };

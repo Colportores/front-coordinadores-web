@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import { Button } from "@/components/ui/button";
 import type { CiudadDeCampania, ZonaDeCiudad } from "@/datos/equipo/zonas";
 import { iniciales } from "@/features/equipo/candidatos";
@@ -113,6 +114,7 @@ export function PanelDetalleZona({
                 <Avatar nombre={c.nombre} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="wrap-anywhere">{c.nombre}</span>
+                  {c.cuentaDadaDeBaja ? <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} /> : null}
                   {c.suspendido ? <span className="text-chico text-peligro">⊘ Suspendida</span> : null}
                 </span>
                 <Button
@@ -200,6 +202,7 @@ export function PanelDetalleZona({
                   <Avatar nombre={c.nombre} alerta={c.zonaId === null} />
                   <span className="flex min-w-0 flex-col">
                     <span className="text-nav font-semibold wrap-anywhere text-tinta">{c.nombre}</span>
+                    {c.cuentaDadaDeBaja ? <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} /> : null}
                     {c.suspendido ? (
                       <span className="text-chico text-peligro">⊘ {TEXTO_CUENTA_SUSPENDIDA}</span>
                     ) : (

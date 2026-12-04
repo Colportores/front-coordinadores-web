@@ -157,7 +157,22 @@ describe("MenuDeCuenta", () => {
     expect((await screen.findByText(largo)).className).toContain("break-words");
   });
 
-  it("accesibilidad: sin violaciones A/AA con el menú abierto", async () => {
+  it("muestra la versión que corre y el commit del build, y sin versión no muestra nada", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "0.1.0");
+    vi.stubEnv("NEXT_PUBLIC_APP_COMMIT", "abcdef0123456789");
+    const primero = montar();
+    await abrir(userEvent.setup());
+    expect(screen.getByText("Versión 0.1.0 (abcdef0)")).toBeVisible();
+    primero.unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "");
+    montar();
+    await abrir(userEvent.setup());
+    expect(screen.queryByText(/^Versión /)).toBeNull();
+  });
+
+  it("accesibilidad: sin violaciones A/AA con el menú abierto (con la versión)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "0.1.0");
     montar();
     const usuario = userEvent.setup();
     await abrir(usuario);

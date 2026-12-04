@@ -354,7 +354,8 @@ describe("artboard 07 · nombre largo", () => {
     await abrir();
     const larga = opcion("Campaña especial");
     expect(within(larga).getByText(LARGA.nombre)).toBeInTheDocument();
-    expect(within(larga).getByText("Tacuarembó · Rivera · Artigas · Paysandú")).toBeInTheDocument();
+    expect(within(larga).getByText("Tacuarembó · Rivera · Artigas")).toBeInTheDocument();
+    expect(within(larga).getByText("+1 ciudad más")).toBeInTheDocument();
     expect(larga).toHaveAttribute("aria-selected", "true");
     expect(within(larga).getByText(LARGA.nombre).className).toContain("wrap-anywhere");
   });

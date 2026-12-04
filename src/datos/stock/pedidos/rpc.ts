@@ -4,7 +4,10 @@ import type {
   CiudadDePedidos,
   CuentaDelColportor,
   DatosDePedidos,
+  DecisionDeDiferencia,
+  DecisionDeLaDiferencia,
   DecisionDeSolicitud,
+  DiferenciaResuelta,
   EstadoDePedido,
   EstadoDeTransferencia,
   FuenteDatosPedidos,
@@ -37,8 +40,15 @@ import { MENSAJE_SESION_VENCIDA } from "@/lib/mensajes";
  * El límite de deuda de la campaña NO se lee: ninguna RPC se lo da al panel (`campanias_del_coordinador` y la bandeja no lo
  * traen, y ADR-013 no deja leer tablas). La fuente lo dice con `limiteSinLeer` y la vista no afirma «sin límite» (pendiente P1).
  *
+ * Lo que no llegó (#229, backend-supabase#334, 0216): `pedidos_de_campania` trae `despachado_en`, `recibido_en`, `monto_faltante` y
+ * `faltante_decision`, y `pedido_lineas` trae `cantidad_recibida` de cada línea (null = todavía sin contar): con ellos la vista
+ * marca lo que no llegó, y la hora de un pedido despachado o recibido es la de la entrega y no la de la autorización.
+ *
+ * Lo que llegó tarde (#235, backend-supabase#341, 0217): `pedido_lineas` trae `cantidad_recibida_tarde` y `recibido_tarde_en` de cada línea
+ * (`falta_llegar` no se usa: el panel lo calcula de lo que faltó) y `pedidos_de_campania` trae `monto_devuelto`, lo que volvió a la deuda.
+ *
  * Escrituras: `autorizar_pedido` (con las cantidades de «Reducir»), `rechazar_pedido`, `autorizar_transferencia`,
- * `rechazar_transferencia` y `definir_limite_de_deuda_de_campania`. Un rechazo de la regla vuelve con su texto (el `message` de la
+ * `rechazar_transferencia`, `definir_limite_de_deuda_de_campania` y `decidir_lo_que_no_llego` (descontar o esperar). Un rechazo de la regla vuelve con su texto (el `message` de la
  * base ya está escrito para la persona); la sesión vencida vuelve como resultado, con su aviso (#41); una caída de la red, un 5xx
  * o un 429 siguen como excepción, que la vista muestra como «sin conexión».
  */
@@ -76,6 +86,10 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
   PE002: "Este pedido ya no está por autorizar: otra persona lo decidió. Recargá la lista para ver cómo quedó.",
   PE003: "Las cantidades no sirven: ninguna puede pasar de lo que pidió el colportor y al menos un producto tiene que quedar con cantidad.",
   PE004: "Escribí el motivo del rechazo (hasta 500 caracteres) para que el colportor sepa qué corregir.",
+  PE006: "Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está. Recargá la lista para ver cómo quedó.",
+  PE007: "A este pedido no le falta nada: llegó todo lo autorizado. Recargá la lista para ver cómo quedó.",
+  PE008: "Elegí qué hacer con lo que no llegó: descontarlo de la deuda o esperar a que llegue.",
+  PE009: "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, avisale a un administrador.",
   TR001: "La transferencia no existe o no es de colportores de tus campañas. Recargá la lista de transferencias.",
   TR002: "Esta transferencia ya no está por autorizar: otra persona la decidió. Recargá la lista para ver cómo quedó.",
   TR003: "Quien da no tiene el stock completo para esta transferencia. Rechazala con un motivo, o esperá a que tenga los libros.",
@@ -89,6 +103,7 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
 /** 42501 sin un texto propio de la base (el `permission denied` de PostgreSQL). */
 const SIN_PERMISO = "Solo el coordinador de la campaña o un administrador puede decidir pedidos y transferencias. Entrá con la cuenta del coordinador de esta campaña.";
 const NO_SE_GUARDO = "No pudimos guardar la decisión. Probá de nuevo; si sigue igual, avisá al equipo.";
+const NO_SE_GUARDO_LA_DIFERENCIA = "No pudimos guardar qué pasa con lo que no llegó. Probá de nuevo; si sigue igual, avisá al equipo.";
 const NO_SE_GUARDO_EL_LIMITE = "No pudimos guardar el límite. Probá de nuevo; si sigue igual, avisá al equipo.";
 const NO_EXISTE = "No encontramos ese pedido o esa transferencia. Recargá la lista y probá de nuevo.";
 const MOTIVO_INVALIDO = TEXTO_DEL_RECHAZO.PE004;
@@ -183,6 +198,7 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
   const colportorId = cadena(rpc, fila, "colportor_id");
   const motivo = cadenaONula(rpc, fila, "motivo_rechazo");
   const estado = estadoDe(rpc, fila, ESTADOS_DE_PEDIDO);
+  const decisionDelFaltante = decisionDeLaDiferenciaDe(rpc, fila);
   return {
     id,
     numero: `#${numeroVisible(rpc, fila)}`,
@@ -191,21 +207,63 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
     ciudadId: cadenaONula(rpc, fila, "ciudad_id"),
     estado,
     enviadoEn: instante(rpc, fila, "fecha_pedido"),
-    resueltoEn: estado === "POR_AUTORIZAR" ? null : instanteONulo(rpc, fila, "decidido_en"),
+    resueltoEn: estado === "POR_AUTORIZAR" ? null : (instanteDeLaEntrega(rpc, fila, estado) ?? instanteONulo(rpc, fila, "decidido_en")),
     motivoDeRechazo: estado === "RECHAZADO" ? motivo : null,
     lineas: lineasLeidas.map((l): LineaDeUnPedido => {
       const autorizada = l.cantidad_autorizada === null || l.cantidad_autorizada === undefined ? null : entero(rpcLineas, l, "cantidad_autorizada");
+      const recibida = l.cantidad_recibida === null || l.cantidad_recibida === undefined ? null : entero(rpcLineas, l, "cantidad_recibida");
+      const tarde = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? null : entero(rpcLineas, l, "cantidad_recibida_tarde");
       return {
         productoId: cadena(rpcLineas, l, "producto_id"),
         nombre: cadena(rpcLineas, l, "producto_nombre"),
         cantidad: entero(rpcLineas, l, "cantidad"),
         costoUnitario: pesos(rpcLineas, l, "precio_unitario"),
         ...(autorizada === null ? {} : { cantidadAutorizada: autorizada }),
+        ...(recibida === null ? {} : { cantidadRecibida: recibida }),
+        ...(tarde === null ? {} : { cantidadLlegadaTarde: tarde }),
       };
     }),
     cuenta: cuentaDe(rpcContexto, filaContexto),
     stock: lineasLeidas.map((l) => ({ nombre: cadena(rpcLineas, l, "producto_nombre"), cantidad: entero(rpcLineas, l, "stock") })),
+    ...(decisionDelFaltante === null ? {} : { decisionDeLaDiferencia: { decision: decisionDelFaltante, decididaEn: null } }),
+    ...llegadaTardeDe(rpc, fila, rpcLineas, lineasLeidas),
   };
+}
+
+/**
+ * Lo que llegó tarde del pedido (0217, backend-supabase#341): la hora de la última llegada es la más reciente `recibido_tarde_en`
+ * de las líneas con algo llegado (la hora del teléfono, decisión P3 de #342) y lo que volvió a la deuda es `monto_devuelto` tal
+ * cual lo guarda la base (centavos → pesos), nunca unidades × costo. Una base sin la 0217 no trae las columnas: no se agrega nada.
+ */
+function llegadaTardeDe(rpc: string, fila: Objeto, rpcLineas: string, lineas: readonly Objeto[]): Pick<PedidoDeColportor, "llegoTardeEn" | "montoDevueltoALaDeuda"> {
+  let ultima: string | null = null;
+  for (const l of lineas) {
+    const cuando = instanteONulo(rpcLineas, l, "recibido_tarde_en");
+    const cantidad = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? 0 : entero(rpcLineas, l, "cantidad_recibida_tarde");
+    if (cuando !== null && cantidad > 0 && (ultima === null || Date.parse(cuando) > Date.parse(ultima))) ultima = cuando;
+  }
+  const devuelto = pesosONulo(rpc, fila, "monto_devuelto");
+  return {
+    ...(ultima === null ? {} : { llegoTardeEn: ultima }),
+    ...(devuelto === null ? {} : { montoDevueltoALaDeuda: devuelto }),
+  };
+}
+
+const DECISIONES_DE_LA_BASE: Readonly<Record<string, DecisionDeLaDiferencia>> = { DESCONTAR: "DESCONTADA", ESPERAR: "EN_ESPERA" };
+
+/** Lo que la coordinadora decidió de lo que no llegó (`faltante_decision`); `null` si todavía no decidió. Un valor desconocido no se adivina. */
+function decisionDeLaDiferenciaDe(rpc: string, fila: Objeto): DecisionDeLaDiferencia | null {
+  const decision = cadenaONula(rpc, fila, "faltante_decision");
+  if (decision === null) return null;
+  if (!Object.hasOwn(DECISIONES_DE_LA_BASE, decision)) throw new RespuestaInesperada(rpc, `\`faltante_decision\` desconocida (${decision})`);
+  return DECISIONES_DE_LA_BASE[decision];
+}
+
+/** Cuándo se despachó o se recibió el pedido (la hora de la entrega); `null` en otro estado o si la base no la tiene. */
+function instanteDeLaEntrega(rpc: string, fila: Objeto, estado: EstadoDePedido): string | null {
+  if (estado === "DESPACHADO") return instanteONulo(rpc, fila, "despachado_en");
+  if (estado === "RECIBIDO") return instanteONulo(rpc, fila, "recibido_en");
+  return null;
 }
 
 async function detalleDeTransferencia(cliente: ClienteRpc, fila: Objeto): Promise<TransferenciaDeStock> {
@@ -401,6 +459,27 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
           resueltoEn: instante(rpc, respuesta.fila, "decidido_en"),
           motivoDeRechazo: null,
           ...(cantidades ? { cantidades } : {}),
+        },
+      };
+    },
+
+    async decidirDiferencia(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>> {
+      const decisionDeLaBase = decision?.accion === "descontar" ? "DESCONTAR" : decision?.accion === "esperar" ? "ESPERAR" : null;
+      if (typeof decision?.pedidoId !== "string" || !UUID.test(decision.pedidoId)) return rechazada(NO_EXISTE);
+      if (decisionDeLaBase === null) return rechazada(TEXTO_DEL_RECHAZO.PE008);
+      const rpc = "decidir_lo_que_no_llego";
+      const respuesta = await llamar(rpc, { p_pedido_id: decision.pedidoId, p_decision: decisionDeLaBase }, NO_SE_GUARDO_LA_DIFERENCIA);
+      if (!("fila" in respuesta)) return respuesta;
+      const quedo = cadena(rpc, respuesta.fila, "faltante_decision");
+      // Un reintento (`ya_estaba`) o la decisión de otra coordinadora cuenta como decidido: lo que dice la base es lo que quedó.
+      if (!Object.hasOwn(DECISIONES_DE_LA_BASE, quedo)) throw new RespuestaInesperada(rpc, `\`faltante_decision\` desconocida (${quedo})`);
+      return {
+        ok: true,
+        valor: {
+          pedidoId: decision.pedidoId,
+          decision: DECISIONES_DE_LA_BASE[quedo],
+          decididaEn: instante(rpc, respuesta.fila, "decidido_en"),
+          montoDescontado: pesosONulo(rpc, respuesta.fila, "monto_descontado") ?? 0,
         },
       };
     },

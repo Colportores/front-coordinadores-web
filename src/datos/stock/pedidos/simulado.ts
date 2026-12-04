@@ -1,5 +1,6 @@
 import { hoyEnMontevideo, sumarDias } from "@/lib/dias";
 
+import { diferenciaDeRecepcion } from "./diferencia";
 import {
   LIMITE_DE_DEUDA_MAXIMO,
   MAXIMO_DE_LA_NOTA_DEL_PEDIDO,
@@ -7,6 +8,7 @@ import {
   type AccionesPedidos,
   type CiudadDePedidos,
   type DatosDePedidos,
+  type DecisionDeLaDiferencia,
   type EstadoDePedido,
   type ColportorParaPedir,
   type FuenteDatosPedidos,
@@ -141,6 +143,16 @@ export function crearDatosDePedidosSimulados(ahora: Date = new Date()): DatosDeP
       "Tenía un depósito pendiente de validar; volvé a pedirlo cuando se acredite."),
   ];
 
+  // Lo que confirmó cada colportora al recibir (#227). #214 recibió todo; en #210 Martín contó 8 de los 10 que autorizaste: la
+  // coordinadora decide si descuenta los 2 que no llegaron o espera. El canvas aprobado no los dibuja, así que no tocan lo que
+  // compara `canvas-35.json` (estados, montos y textos).
+  const recibido = (numero: string, recibidas: number[]) => {
+    const p = pedidos.find((x) => x.numero === numero);
+    if (p) p.lineas = p.lineas.map((l, i) => ({ ...l, cantidadRecibida: recibidas[i] ?? l.cantidad }));
+  };
+  recibido("#214", [6]);
+  recibido("#210", [8]);
+
   const transferencias: TransferenciaDeStock[] = [
     {
       id: "transferencia-18",
@@ -217,8 +229,11 @@ export const fuentePedidosSimulada: FuenteDatosPedidos = {
  * Las decisiones del sitio de prueba y del panel sin conectar: se resuelven en el navegador y no se guardan. La fuente real
  * serán las RPC de la bandeja (backend-supabase#104), con las mismas respuestas.
  */
-export function crearAccionesSimuladas(): AccionesPedidos {
+export function crearAccionesSimuladas(datos?: DatosDePedidos): AccionesPedidos {
   let ultimoNumero = 0;
+  // Lo que ya se decidió sobre lo que no llegó: se decide una sola vez por pedido y no se cambia.
+  const diferenciasDecididas = new Map<string, DecisionDeLaDiferencia>();
+  for (const p of datos?.pedidos ?? []) if (p.decisionDeLaDiferencia) diferenciasDecididas.set(p.id, p.decisionDeLaDiferencia.decision);
   return {
     async cargarPedido(pedido) {
       // Las mismas reglas que la base: a nombre de alguien, con al menos un producto y cantidades enteras de 1 a 9.999.
@@ -243,6 +258,19 @@ export function crearAccionesSimuladas(): AccionesPedidos {
     },
     async eliminarBorrador(id) {
       return { ok: true, valor: { id } };
+    },
+    async decidirDiferencia({ pedidoId, accion }) {
+      const pedido = datos?.pedidos.find((p) => p.id === pedidoId);
+      if (!pedido) return { ok: false, causa: "rechazado", mensaje: "No encontramos ese pedido. Actualizá la página y probá de nuevo." };
+      if (accion !== "descontar" && accion !== "esperar") return { ok: false, causa: "rechazado", mensaje: "Elegí si descontás o esperás lo que no llegó." };
+      const diferencia = diferenciaDeRecepcion(pedido);
+      if (!diferencia) return { ok: false, causa: "rechazado", mensaje: "Este pedido no tiene nada que no haya llegado." };
+      if (diferenciasDecididas.has(pedidoId)) {
+        return { ok: false, causa: "rechazado", mensaje: "Ya se decidió qué pasa con lo que no llegó de este pedido. Actualizá la página para verlo." };
+      }
+      const decision: DecisionDeLaDiferencia = accion === "descontar" ? "DESCONTADA" : "EN_ESPERA";
+      diferenciasDecididas.set(pedidoId, decision);
+      return { ok: true, valor: { pedidoId, decision, decididaEn: new Date().toISOString(), montoDescontado: accion === "descontar" ? diferencia.monto : 0 } };
     },
     async decidir(decision) {
       const esPedido = decision.tipo === "pedido";

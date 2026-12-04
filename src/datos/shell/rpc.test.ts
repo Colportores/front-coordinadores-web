@@ -210,4 +210,18 @@ describe("resumenDeCampania", () => {
     ).toEqual({ region: "A · B", campania: "N", campaniaId: "c" });
     expect(resumenDeCampania(undefined)).toEqual({ region: "", campania: "Sin campaña", campaniaId: null });
   });
+
+  it("con más de 3 ciudades el botón nombra 3 y resume el resto: «+N ciudades más»", () => {
+    const campania = (cantidad: number) => ({
+      id: "c",
+      nombre: "N",
+      ciudades: Array.from({ length: cantidad }, (_, i) => `C${i + 1}`),
+      fechaInicio: "2026-01-01",
+      fechaFin: null,
+      estado: "en-curso" as const,
+    });
+    expect(resumenDeCampania(campania(3)).region).toBe("C1 · C2 · C3");
+    expect(resumenDeCampania(campania(4)).region).toBe("C1 · C2 · C3 · +1 ciudad más");
+    expect(resumenDeCampania(campania(10)).region).toBe("C1 · C2 · C3 · +7 ciudades más");
+  });
 });

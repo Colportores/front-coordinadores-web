@@ -9,6 +9,7 @@ import {
   type ResultadoBusqueda,
   type ResultadoInscripcion,
 } from "@/datos/equipo/contrato";
+import { bajaDeCuentaDe } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoria } from "@/datos/supabase/campania-provisoria";
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
@@ -102,10 +103,13 @@ function aCandidato(fila: Objeto): CandidatoColportor {
 
 function aMiembro(fila: Objeto): MiembroEquipo {
   const rpc = "colportores_de_campania";
+  const baja = bajaDeCuentaDe(rpc, fila);
   return {
     id: cadena(rpc, fila, "usuario_id"),
     nombre: nombreVisible(cadena(rpc, fila, "nombre"), cadena(rpc, fila, "apellido"), cadena(rpc, fila, "email")),
     zonaNombre: cadenaONula(rpc, fila, "zona_nombre"),
+    // 0219 (#242): la cuenta dada de baja sigue en el equipo, con el aviso.
+    ...(baja ? { cuentaDadaDeBaja: baja } : {}),
   };
 }
 

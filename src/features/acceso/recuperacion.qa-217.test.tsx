@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,6 +92,7 @@ describe("QA #217 · enlace de un solo uso (40B)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(T.verificando);
     soltar({ tipo: "no-valido" });
     const titulo = await screen.findByRole("heading", { level: 1, name: "Enlace no válido" });
-    expect(document.activeElement).toBe(titulo);
+    // El foco lo pone un efecto posterior al render: se espera, no se aserta de inmediato (con el runner cargado llegaba tarde).
+    await waitFor(() => expect(document.activeElement).toBe(titulo));
   });
 });

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AccionNoDisponible } from "@/components/AccionNoDisponible";
 import { useValidacionesDiferidas } from "@/features/cuentas/vista-29/useValidacionesDiferidas";
-import type { AccionesPedidos, CantidadAutorizada, DatosDePedidos, PedidoDeColportor, ResultadoDeAccion, SolicitudResuelta } from "@/datos/stock/pedidos";
+import type { AccionesPedidos, CantidadAutorizada, DatosDePedidos, DiferenciaResuelta, PedidoDeColportor, ResultadoDeAccion, SolicitudResuelta } from "@/datos/stock/pedidos";
 import { mensajeSinConexion } from "@/lib/mensajes";
 import { cn } from "@/lib/utils";
 import { registrarEnvio } from "@/shell/trabajo-pendiente";
@@ -20,6 +20,7 @@ import {
   FORMULARIO_VACIO,
   acotarCantidad,
   ambitoParaVer,
+  aplicarDiferenciaDecidida,
   aplicarResolucionConEfecto,
   borradorCompleto,
   cantidadesAutorizadas,
@@ -54,6 +55,7 @@ import {
   textoDeAltaDiferida,
   textoDeDecisionDiferida,
   textoDeNotaMuyLarga,
+  textoDeDiferenciaDecidida,
   textoDePestanaVacia,
   type Ambito,
   type EfectoEnLaDeuda,
@@ -142,6 +144,9 @@ export function PedidosVista({
   // Los pedidos que se están reduciendo (42A·03) con la cantidad elegida de cada línea; cada pedido guarda las suyas.
   const [reducciones, setReducciones] = useState<Readonly<Record<string, readonly number[]>>>({});
   const [editandoLimite, setEditandoLimite] = useState(false);
+  // Lo que no llegó (#227): los pedidos con el paso de confirmar «Descontar» abierto y los que tienen una decisión en camino.
+  const [descontando, setDescontando] = useState<ReadonlySet<string>>(new Set());
+  const [guardandoDiferencia, setGuardandoDiferencia] = useState<ReadonlySet<string>>(new Set());
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   // «Cargar pedido» (35 · grupo B): lo que se está armando, si ya se intentó guardar con algo que falta y si el borrador se está guardando.
   const [formulario, setFormulario] = useState<Formulario | null>(null);
@@ -160,6 +165,8 @@ export function PedidosVista({
   const datosAhora = useRef(inicial);
   // Lo que cada pedido cargado y autorizado dentro de su plazo sumó a la deuda, para devolverlo exacto.
   const efectosDeAlta = useRef(new Map<string, number>());
+  // Una decisión sobre lo que no llegó por pedido a la vez (el doble toque no manda dos veces); dos pedidos distintos no se pisan.
+  const diferenciasEnCamino = useRef(new Set<string>());
   const numeroDeAviso = useRef(0);
   // Lo que cada decisión dentro de su plazo movió en la deuda, para devolverlo exacto si se deshace o no sale.
   const efectos = useRef(new Map<string, EfectoEnLaDeuda>());
@@ -369,6 +376,60 @@ export function PedidosVista({
     });
     registrarEnvio(envio);
     return envio;
+  };
+
+  /**
+   * Decide lo que no llegó de un pedido recibido (#227): una vez por pedido, cuenta como trabajo sin contestar y, pase lo que pase,
+   * los botones vuelven a estar disponibles (si no salió, el aviso dice qué hacer; si salió, el pedido ya no ofrece nada más).
+   */
+  const decidirDiferencia = (s: Solicitud, accion: "descontar" | "esperar") => {
+    const decidir = acciones.decidirDiferencia;
+    const pedidoId = s.pedido?.id;
+    if (!decidir || pedidoId === undefined || s.diferencia?.estado !== "PENDIENTE" || diferenciasEnCamino.current.has(pedidoId)) return;
+    diferenciasEnCamino.current.add(pedidoId);
+    setGuardandoDiferencia(new Set(diferenciasEnCamino.current));
+    const quehacer = accion === "descontar" ? `descontar lo que no llegó del pedido ${s.numero}` : `dejar esperando el pedido ${s.numero}`;
+    const envio = (async () => {
+      let resultado: ResultadoDeAccion<DiferenciaResuelta>;
+      try {
+        resultado = await decidir({ pedidoId, accion });
+      } catch {
+        resultado = { ok: false, causa: "sin-conexion" };
+      }
+      if (!resultado.ok) {
+        // Un rechazo con el texto de la base se dice tal cual (puede ser «otra persona ya lo decidió»); una falla de red aclara que sigue igual.
+        avisar("error", `${mensajeDeFalla(resultado, quehacer)}${resultado.causa === "sin-conexion" ? " Sigue sin decidir." : ""}`);
+        focoPendiente.current = accion === "descontar" ? "confirmar-descontar" : "esperar";
+        return;
+      }
+      const r = resultado.valor;
+      setDatos((previos) => aplicarDiferenciaDecidida(previos, r));
+      setDescontando((previos) => {
+        const siguientes = new Set(previos);
+        siguientes.delete(s.clave);
+        return siguientes;
+      });
+      avisar("exito", textoDeDiferenciaDecidida(s, r));
+      focoPendiente.current = "detalle";
+    })().finally(() => {
+      diferenciasEnCamino.current.delete(pedidoId);
+      setGuardandoDiferencia(new Set(diferenciasEnCamino.current));
+    });
+    registrarEnvio(envio);
+  };
+
+  const abrirDescontar = (s: Solicitud) => {
+    setDescontando((previos) => new Set(previos).add(s.clave));
+    focoPendiente.current = "confirmar-descontar";
+  };
+
+  const cancelarDescontar = (s: Solicitud) => {
+    setDescontando((previos) => {
+      const siguientes = new Set(previos);
+      siguientes.delete(s.clave);
+      return siguientes;
+    });
+    focoPendiente.current = "descontar";
   };
 
   const abrirRechazo = (s: Solicitud) => {
@@ -786,6 +847,15 @@ export function PedidosVista({
                   alEditarBorrador={puedeCargar ? () => editarBorrador(abierta) : undefined}
                   alEliminarBorrador={acciones.eliminarBorrador ? () => eliminarBorrador(abierta) : undefined}
                   eliminando={eliminando.has(abierta.id)}
+                  diferencia={{
+                    disponible: acciones.decidirDiferencia !== undefined,
+                    confirmando: descontando.has(detalle.clave),
+                    guardando: abierta.pedido !== null && guardandoDiferencia.has(abierta.pedido.id),
+                    alDescontar: () => abrirDescontar(abierta),
+                    alCancelarDescontar: () => cancelarDescontar(abierta),
+                    alConfirmarDescontar: () => decidirDiferencia(abierta, "descontar"),
+                    alEsperar: () => decidirDiferencia(abierta, "esperar"),
+                  }}
                 />
               ) : (
                 <p className="text-chico text-tinta-suave">Acá vas a ver el detalle del pedido o de la transferencia que elijas en la lista.</p>

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "node",
+  "include-component-in-tag": false,
+  "include-v-in-tag": true,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "draft": false,
+  "prerelease": false,
+  "pull-request-title-pattern": "chore(production): release ${version}",
+  "pull-request-header": "Release automático (release-please): al mergear este PR se crea el tag y el GitHub Release, y el panel se despliega a producción (docs/releases.md).",
+  "changelog-sections": [
+    { "type": "feat", "section": "Novedades" },
+    { "type": "fix", "section": "Correcciones" },
+    { "type": "perf", "section": "Rendimiento" },
+    { "type": "revert", "section": "Reversiones" },
+    { "type": "docs", "section": "Documentación", "hidden": true },
+    { "type": "style", "section": "Estilo", "hidden": true },
+    { "type": "refactor", "section": "Refactorización", "hidden": true },
+    { "type": "test", "section": "Pruebas", "hidden": true },
+    { "type": "build", "section": "Compilación", "hidden": true },
+    { "type": "ci", "section": "Integración continua", "hidden": true },
+    { "type": "chore", "section": "Mantenimiento", "hidden": true }
+  ],
+  "packages": {
+    ".": {
+      "package-name": "front-coordinadores-web",
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

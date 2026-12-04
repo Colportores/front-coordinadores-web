@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import { Button } from "@/components/ui/button";
 import type {
   CandidatoColportor,
   DatosAnadirColportor,
+  MiembroEquipo,
   ResultadoBusqueda,
   ResultadoInscripcion,
 } from "@/datos/equipo/contrato";
@@ -490,7 +492,7 @@ export function AnadirColportor({
     raiz.current?.querySelector<HTMLElement>(`[data-aviso-id="${id}"] button`)?.focus();
   }, [avisos]);
 
-  const equipo = useMemo(
+  const equipo = useMemo<MiembroEquipo[]>(
     () => [
       ...datos.equipoActual,
       ...anadidos
@@ -818,7 +820,10 @@ export function AnadirColportor({
                   className="flex justify-between gap-3 border-b border-borde-suave px-4 py-2 text-cuerpo text-tinta"
                 >
                   {/* Un nombre o una zona largos sin espacios se parten en vez de empujar al otro fuera de la tarjeta. */}
-                  <span className="min-w-0 wrap-anywhere">{m.nombre}</span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="wrap-anywhere">{m.nombre}</span>
+                    {m.cuentaDadaDeBaja ? <AvisoDeBaja nombre={m.nombre} baja={m.cuentaDadaDeBaja} /> : null}
+                  </span>
                   <span className="max-w-[45%] flex-none text-right wrap-anywhere text-tinta-suave">
                     {m.zonaNombre ?? "Sin zona"}
                   </span>

@@ -45,6 +45,8 @@ export const metadata: Metadata = {
   title: "Colportaje · Coordinador",
   description: "Panel del coordinador: seguimiento del equipo de colportores de su región.",
   // Sitio de prueba (GitHub Pages, datos simulados) y artefacto de pruebas de demo (Supabase dev): que ningún buscador los indexe.
+  // Qué versión corre, para la prueba de humo de producción y para quien mira el código fuente (docs/releases.md).
+  ...(process.env.NEXT_PUBLIC_APP_VERSION ? { other: { "app-version": process.env.NEXT_PUBLIC_APP_VERSION } } : {}),
   ...(process.env.NEXT_PUBLIC_DEPLOY_PAGES === "1" || demoSupabaseDevActivo() ? { robots: { index: false, follow: false } } : {}),
 };
 

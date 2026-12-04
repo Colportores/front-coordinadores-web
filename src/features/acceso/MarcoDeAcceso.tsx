@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { LogoMarca } from "@/components/marca/LogoMarca";
 import { cn } from "@/lib/utils";
 
 /**
@@ -49,12 +50,8 @@ export function MarcoDeAcceso({ children }: { children: ReactNode }) {
   return (
     <main className="grid min-h-screen bg-fondo lg:grid-cols-[420px_minmax(0,1fr)]">
       <div className="hidden flex-col justify-between bg-marca p-10 text-superficie lg:flex">
-        <div className="flex items-center gap-[11px]">
-          <div aria-hidden className="grid size-8 place-items-center rounded-pastilla bg-superficie font-serif text-chico font-semibold text-marca">
-            UU
-          </div>
-          <span className="font-serif text-titulo font-semibold">Colportaje</span>
-        </div>
+        {/* Columna azul (`bg-marca`) en cualquier tema: el logo va siempre en su versión para fondo oscuro. */}
+        <LogoMarca sobre="oscuro" alto={40} />
         <div className="flex flex-col gap-2.5">
           <span className="font-mono text-etiqueta tracking-[.2em] text-marca-clara">PANEL DE COORDINADORES</span>
           <span className="font-serif text-[28px] leading-tight font-semibold text-pretty">Tu campaña, ciudad por ciudad.</span>
@@ -63,7 +60,11 @@ export function MarcoDeAcceso({ children }: { children: ReactNode }) {
       </div>
 
       <div className="flex items-center justify-center p-6 sm:p-10">
-        <div className="flex w-full max-w-[380px] flex-col gap-[22px]">{children}</div>
+        <div className="flex w-full max-w-[380px] flex-col gap-[22px]">
+          {/* Donde la columna de marca no entra (menos de `lg`) el logo pasa arriba del formulario, en la versión del tema. */}
+          <LogoMarca alto={32} className="lg:hidden" />
+          {children}
+        </div>
       </div>
     </main>
   );

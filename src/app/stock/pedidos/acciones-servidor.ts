@@ -7,7 +7,7 @@ import type { AccionesPedidos, CantidadAutorizada, DecisionDeSolicitud } from "@
  * simulada pasa las acciones simuladas del navegador.
  *
  * De lo que manda el navegador solo pasan el tipo, el id, la acción, el motivo y, en «Reducir», el id del producto con su
- * cantidad: la base decide el resto con sus reglas y permisos (nunca un monto ni un nombre).
+ * cantidad (y, en lo que no llegó, el id del pedido con «descontar» o «esperar»): la base decide el resto con sus reglas y permisos (nunca un monto ni un nombre).
  *
  * Este módulo no entra al build exportado del sitio de prueba (no hay servidor ahí): la página lo importa solo cuando no es
  * ese build. Ver README, «Sitio de prueba».
@@ -39,6 +39,14 @@ export function crearAccionesPedidos(): AccionesPedidos {
     async decidir(decision) {
       "use server";
       return conectadas().decidir(soloLoQueDecide(decision));
+    },
+    async decidirDiferencia(decision) {
+      "use server";
+      const decidir = conectadas().decidirDiferencia;
+      if (!decidir) throw new Error("La fuente no puede decidir lo que no llegó.");
+      // Del navegador solo pasan el pedido y «descontar» o «esperar»: la base calcula cuánto y con qué permiso (nunca un monto).
+      const d = decision as unknown as Partial<Record<string, unknown>> | null | undefined;
+      return decidir({ pedidoId: d?.pedidoId as string, accion: d?.accion as "descontar" });
     },
     async editarLimite(limite, campaniaId) {
       "use server";

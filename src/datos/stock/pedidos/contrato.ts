@@ -17,6 +17,15 @@
  *   queda abierto) y solo avisa. `null` = sin límite fijado, y entonces no hay aviso.
  * - Un pedido se autoriza, se autoriza REDUCIDO (cantidades menores por línea, nunca mayores: guarda lo pedido y lo autorizado,
  *   HU-STK-003; canvas 42A·03) o se rechaza. El límite se edita desde la vista (42A·02).
+ * - Lo que no llegó (#227, decisión de Cristian del 30/11, «No llegó»): cuando la colportora confirma lo recibido y es menos que
+ *   lo autorizado, el pedido RECIBIDO trae `cantidadRecibida` por línea y la coordinadora decide si DESCUENTA la diferencia de la
+ *   deuda o ESPERA lo que falta (`decidirDiferencia`). La deuda no cambia sola. Lo cumplen la fuente simulada y la real (`pedidos_de_campania`,
+ *   `pedido_lineas` y `decidir_lo_que_no_llego`, backend-supabase#334, migración 0216; front-coordinadores-web#229).
+ * - Lo que llegó tarde (#233, «Llegó tarde»): la colportora confirma desde el teléfono lo que llegó de la diferencia que se dejó en
+ *   espera o se descontó (`cantidadLlegadaTarde` por línea y `llegoTardeEn`). La diferencia se ve cerrada («Llegó») y, si llegó una
+ *   parte, lo que sigue faltando. Si estaba descontada, la deuda ya volvió a subir en la base con su propio movimiento (el descuento
+ *   no se borra): la vista lo dice. La fuente real los lee de la 0217 (backend-supabase#341, front-coordinadores-web#235):
+ *   `cantidad_recibida_tarde`, `recibido_tarde_en` y `monto_devuelto` (`montoDevueltoALaDeuda`).
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -57,7 +66,22 @@ export interface LineaDePedido {
  */
 export interface LineaDeUnPedido extends LineaDePedido {
   cantidadAutorizada?: number | null;
+  /**
+   * Lo que la colportora confirmó que le llegó (de 0 a lo autorizado). `null` o ausente = todavía no se recibió o la fuente no lo
+   * trae: sin ese dato el pedido no se marca con diferencia.
+   */
+  cantidadRecibida?: number | null;
+  /**
+   * Lo que llegó DESPUÉS de lo que no llegó (#233, decisión de Cristian del 02/12, «Llegó tarde»): la segunda recepción, que
+   * confirma la colportora desde su teléfono, solo por la diferencia que la coordinadora dejó en espera o descontó. De 0 a lo que
+   * faltó en esta línea; `null` o ausente = no llegó nada más (o la fuente no lo trae). Sin una decisión sobre la diferencia no
+   * cuenta: la segunda recepción solo existe sobre lo que se decidió.
+   */
+  cantidadLlegadaTarde?: number | null;
 }
+
+/** Lo que decidió la coordinadora sobre lo que no llegó de un pedido recibido. */
+export type DecisionDeLaDiferencia = "DESCONTADA" | "EN_ESPERA";
 
 /** Cuánto tiene del producto quien pide, para ver si le falta. */
 export interface StockDelProducto {
@@ -87,7 +111,11 @@ export interface PedidoDeColportor {
   estado: EstadoDePedido;
   /** Cuándo lo envió el colportor (instante ISO). */
   enviadoEn: string;
-  /** Cuándo pasó al estado en que está (autorizado, despachado, recibido o rechazado); `null` mientras está por autorizar. */
+  /**
+   * Cuándo pasó al estado en que está (autorizado, despachado, recibido o rechazado); `null` mientras está por autorizar. En un
+   * pedido despachado o recibido, la fuente real trae la hora de la entrega (`despachado_en`, `recibido_en`: la que confirmó la
+   * colportora en su teléfono) y, si la base no la tiene (un pedido cargado ya recibido), la de la autorización.
+   */
   resueltoEn: string | null;
   /** Lo que escribió quien lo rechazó; solo en RECHAZADO. */
   motivoDeRechazo: string | null;
@@ -99,6 +127,21 @@ export interface PedidoDeColportor {
   cargadoPorElCoordinador?: boolean;
   /** La nota opcional de quien lo cargó («me lo pidió por teléfono»); solo en lo que carga el coordinador. */
   nota?: string | null;
+  /**
+   * Qué se decidió sobre lo que no llegó (#227); `null` o ausente = todavía no se decidió (o no hay diferencia). `decididaEn` es
+   * `null` si la fuente no lo trae (la lista de la base no devuelve cuándo se decidió) y la vista no pone fecha.
+   */
+  decisionDeLaDiferencia?: { decision: DecisionDeLaDiferencia; decididaEn: string | null } | null;
+  /**
+   * Cuándo confirmó la colportora lo último que llegó tarde (instante ISO, #233); `null` o ausente si no lo trae la fuente (la
+   * vista no pone fecha) o no llegó nada.
+   */
+  llegoTardeEn?: string | null;
+  /**
+   * Lo que volvió a la deuda del colportor al llegar lo que se había descontado (`monto_devuelto` de la 0217, #235), en pesos. Lo
+   * guarda la base: el panel no lo calcula. Ausente = la fuente no lo trae (la simulada) y la vista usa el valor de lo que llegó.
+   */
+  montoDevueltoALaDeuda?: number | null;
 }
 
 export interface LineaDeTransferencia extends LineaDePedido {
@@ -250,6 +293,21 @@ export type CausaDeFalla = "sin-conexion" | "rechazado";
 
 export type ResultadoDeAccion<T> = { ok: true; valor: T } | { ok: false; causa: CausaDeFalla; mensaje?: string };
 
+/** La decisión sobre lo que no llegó de un pedido recibido: descontarlo de la deuda o esperar lo que falta. */
+export interface DecisionDeDiferencia {
+  pedidoId: string;
+  accion: "descontar" | "esperar";
+}
+
+/** Cómo quedó: `montoDescontado` es lo que bajó la deuda ($U, 0 si se espera). */
+export interface DiferenciaResuelta {
+  pedidoId: string;
+  decision: DecisionDeLaDiferencia;
+  /** Instante ISO de la decisión. */
+  decididaEn: string;
+  montoDescontado: number;
+}
+
 /** Escrituras de la vista. La fuente simulada las resuelve en el navegador; la real serán server actions. */
 export interface AccionesPedidos {
   decidir(decision: DecisionDeSolicitud): Promise<ResultadoDeAccion<SolicitudResuelta>>;
@@ -267,4 +325,10 @@ export interface AccionesPedidos {
   cargarPedido?(pedido: PedidoNuevo): Promise<ResultadoDeAccion<PedidoCargado>>;
   /** Borra un borrador que cargó el coordinador (nunca uno que ya se autorizó). */
   eliminarBorrador?(id: string): Promise<ResultadoDeAccion<{ id: string }>>;
+  /**
+   * Decide qué pasa con lo que no llegó de un pedido recibido (#227): «descontar» baja la deuda por la diferencia y queda en el
+   * registro de la base; «esperar» deja el pedido con lo pendiente de llegar. Una vez decidido no se cambia. Si la fuente no la
+   * trae, la vista deja los botones como acciones no disponibles.
+   */
+  decidirDiferencia?(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>>;
 }

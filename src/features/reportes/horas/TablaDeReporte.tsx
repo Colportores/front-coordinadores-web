@@ -1,3 +1,5 @@
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { cn } from "@/lib/utils";
 
 import type { ColumnaDeReporte, Tendencia } from "./calculo";
@@ -22,6 +24,8 @@ export type FilaDeTabla =
       nombre: string;
       /** Segunda línea: «en curso», «sin datos desde el 17/10». */
       nota: string | null;
+      /** La cuenta de la persona de la fila se dio de baja (HU-AUTH-013): se avisa bajo el nombre. No se exporta. */
+      baja?: BajaDeCuenta | null;
       enCurso: boolean;
       /** Una por columna, en el mismo orden. */
       celdas: CeldaDeTabla[];
@@ -127,6 +131,7 @@ export function TablaDeReporte({
                         {fila.nombre}
                       </span>
                       {fila.nota && <span className="truncate font-mono text-[10.5px] text-tinta-suave">{fila.nota}</span>}
+                      {fila.baja && <AvisoDeBaja nombre={fila.nombre} baja={fila.baja} className="mt-0.5" />}
                     </span>
                   </th>
                   {fila.celdas.map((celda) => (

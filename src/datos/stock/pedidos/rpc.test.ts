@@ -307,6 +307,236 @@ describe("lectura de la bandeja (vista 35, #215)", () => {
   });
 });
 
+describe("lo que no llegó: la lectura (#229, backend-supabase#334, 0216)", () => {
+  // Salud y Hogar llegó entero (8 de 8) y de Vida Feliz llegó 1 de las 4 que se autorizaron: faltan 3 a $U 140,50.
+  const lineasRecibidas = [
+    { ...lineas[0], cantidad_recibida: 8 },
+    { ...lineas[1], cantidad: 4, cantidad_autorizada: 4, cantidad_recibida: 1 },
+  ];
+  const recibido = (extra: Record<string, unknown> = {}) =>
+    filaDePedido({
+      estado: "RECIBIDO",
+      decidido_en: "2026-11-24T10:00:00+00:00",
+      despachado_en: "2026-11-25T12:00:00+00:00",
+      recibido_en: "2026-11-26T17:40:00+00:00",
+      unidades_recibidas: 9,
+      monto_faltante: 42_150,
+      faltante_decision: null,
+      monto_descontado: null,
+      ...extra,
+    });
+
+  it("trae lo recibido de cada línea y la hora de la recepción en lugar de la de la autorización", async () => {
+    const { cliente } = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasRecibidas });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+
+    expect(pedido.estado).toBe("RECIBIDO");
+    expect(pedido.resueltoEn).toBe("2026-11-26T17:40:00+00:00");
+    expect(pedido.lineas.map((l) => l.cantidadRecibida)).toEqual([8, 1]);
+    expect(pedido.decisionDeLaDiferencia).toBeUndefined();
+  });
+
+  it("un pedido despachado trae la hora del despacho; sin esa hora (un pedido que se cargó ya recibido) queda la de la autorización", async () => {
+    const { cliente } = lectura({
+      pedidos_de_campania: [
+        filaDePedido({ estado: "DESPACHADO", decidido_en: "2026-11-24T10:00:00+00:00", despachado_en: "2026-11-25T12:00:00+00:00" }),
+        filaDePedido({ pedido_id: PEDIDO_2, numero: 232, estado: "RECIBIDO", decidido_en: "2026-11-24T11:00:00+00:00", despachado_en: null, recibido_en: null }),
+        filaDePedido({ pedido_id: "dddddddd-dddd-4ddd-8ddd-000000000003", numero: 233, estado: "AUTORIZADO", decidido_en: "2026-11-24T12:00:00+00:00", despachado_en: "2026-11-25T12:00:00+00:00" }),
+      ],
+    });
+    const pedidos = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+
+    expect(pedidos.map((p) => p.resueltoEn)).toEqual(["2026-11-25T12:00:00+00:00", "2026-11-24T11:00:00+00:00", "2026-11-24T12:00:00+00:00"]);
+  });
+
+  it("lo que la coordinadora decidió viene de `faltante_decision`: DESCONTAR es «descontada» y ESPERAR, «en espera»", async () => {
+    const otro = "dddddddd-dddd-4ddd-8ddd-000000000003";
+    const { cliente } = lectura({
+      pedidos_de_campania: [
+        recibido({ faltante_decision: "DESCONTAR", monto_descontado: 42_150 }),
+        recibido({ pedido_id: PEDIDO_2, numero: 232, faltante_decision: "ESPERAR" }),
+        recibido({ pedido_id: otro, numero: 233 }),
+      ],
+      pedido_lineas: lineasRecibidas,
+    });
+    const pedidos = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+
+    // La lista de la base no dice cuándo se decidió: sin fecha, y la vista no inventa una.
+    expect(pedidos.map((p) => p.decisionDeLaDiferencia)).toEqual([
+      { decision: "DESCONTADA", decididaEn: null },
+      { decision: "EN_ESPERA", decididaEn: null },
+      undefined,
+    ]);
+  });
+
+  it("una decisión que el contrato no conoce falla con un error propio, no con datos a medias", async () => {
+    const { cliente } = lectura({ pedidos_de_campania: [recibido({ faltante_decision: "PERDONAR" })], pedido_lineas: lineasRecibidas });
+    await expect(crearFuentePedidosRpc(cliente).obtenerPedidos()).rejects.toBeInstanceOf(RespuestaInesperada);
+  });
+
+  it("una línea sin contar (null) no trae `cantidadRecibida`: la vista no afirma lo que no se sabe; una cantidad rota falla", async () => {
+    const sinContar = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineas.map((l) => ({ ...l, cantidad_recibida: null })) });
+    const [pedido] = (await crearFuentePedidosRpc(sinContar.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido.lineas.every((l) => !("cantidadRecibida" in l))).toBe(true);
+
+    const rota = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: [{ ...lineas[0], cantidad_recibida: 1.5 }] });
+    await expect(crearFuentePedidosRpc(rota.cliente).obtenerPedidos()).rejects.toBeInstanceOf(RespuestaInesperada);
+  });
+});
+
+describe("lo que llegó tarde: la lectura (#235, backend-supabase#341, 0217)", () => {
+  // De Vida Feliz faltaron 3 a $U 140,50 (la base descontó 42.150) y después llegó 1: la base devolvió 14.050 centavos a la deuda.
+  const lineasTarde = (extra: Record<string, unknown> = {}) => [
+    { ...lineas[0], cantidad_recibida: 8, cantidad_recibida_tarde: null, falta_llegar: 0, recibido_tarde_en: null },
+    { ...lineas[1], cantidad: 4, cantidad_autorizada: 4, cantidad_recibida: 1, cantidad_recibida_tarde: 1, falta_llegar: 2, recibido_tarde_en: "2026-11-30T17:40:00+00:00", ...extra },
+  ];
+  const recibido = (extra: Record<string, unknown> = {}) =>
+    filaDePedido({
+      estado: "RECIBIDO",
+      decidido_en: "2026-11-24T10:00:00+00:00",
+      despachado_en: "2026-11-25T12:00:00+00:00",
+      recibido_en: "2026-11-26T17:40:00+00:00",
+      unidades_recibidas: 10,
+      monto_faltante: 42_150,
+      faltante_decision: "DESCONTAR",
+      monto_descontado: 42_150,
+      monto_llegado_tarde: 14_050,
+      monto_devuelto: 14_050,
+      monto_por_llegar: 28_100,
+      unidades_por_llegar: 2,
+      ...extra,
+    });
+
+  it("trae lo que llegó tarde de cada línea, la hora del teléfono y lo que volvió a la deuda, en pesos, tal cual lo guarda la base", async () => {
+    const { cliente } = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde() });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+
+    expect(pedido.lineas.map((l) => l.cantidadLlegadaTarde)).toEqual([undefined, 1]);
+    expect(pedido.llegoTardeEn).toBe("2026-11-30T17:40:00+00:00");
+    expect(pedido.montoDevueltoALaDeuda).toBe(140.5);
+  });
+
+  it("lo que vuelve a la deuda es el monto de la base, no unidades por costo", async () => {
+    // La base devolvió 130 pesos por la unidad que llegó aunque 1 × $U 140,50 daría otra cosa: manda `monto_devuelto`.
+    const { cliente } = lectura({ pedidos_de_campania: [recibido({ monto_devuelto: 13_000 })], pedido_lineas: lineasTarde() });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido.montoDevueltoALaDeuda).toBe(130);
+  });
+
+  it("con varias llegadas queda la hora de la última, que no es la de la línea que viene primero", async () => {
+    const { cliente } = lectura({
+      pedidos_de_campania: [recibido()],
+      pedido_lineas: [
+        { ...lineasTarde()[0], cantidad_recibida_tarde: 1, recibido_tarde_en: "2026-12-01T12:00:00+00:00" },
+        lineasTarde({ recibido_tarde_en: "2026-11-30T17:40:00+00:00" })[1],
+      ],
+    });
+    const [pedido] = (await crearFuentePedidosRpc(cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido.llegoTardeEn).toBe("2026-12-01T12:00:00+00:00");
+  });
+
+  it("sin nada llegado (o con una base sin la 0217) no agrega nada: ni cantidades, ni hora, ni monto", async () => {
+    const sinNada = lectura({
+      pedidos_de_campania: [recibido({ monto_devuelto: null, monto_llegado_tarde: null })],
+      pedido_lineas: lineasTarde({ cantidad_recibida_tarde: null, recibido_tarde_en: null }),
+    });
+    const [vacio] = (await crearFuentePedidosRpc(sinNada.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(vacio.lineas.every((l) => !("cantidadLlegadaTarde" in l))).toBe(true);
+    expect(vacio).not.toHaveProperty("llegoTardeEn");
+    expect(vacio).not.toHaveProperty("montoDevueltoALaDeuda");
+
+    const base0216 = lectura({ pedidos_de_campania: [filaDePedido({ estado: "RECIBIDO", despachado_en: null, recibido_en: null })], pedido_lineas: lineas });
+    const [viejo] = (await crearFuentePedidosRpc(base0216.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(viejo).not.toHaveProperty("llegoTardeEn");
+    expect(viejo).not.toHaveProperty("montoDevueltoALaDeuda");
+  });
+
+  it("una hora que llegó con 0 unidades no cuenta, y un dato roto falla con un error propio", async () => {
+    const enCero = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde({ cantidad_recibida_tarde: 0 }) });
+    const [pedido] = (await crearFuentePedidosRpc(enCero.cliente).obtenerPedidos())?.pedidos ?? [];
+    expect(pedido).not.toHaveProperty("llegoTardeEn");
+
+    for (const rota of [{ cantidad_recibida_tarde: 0.5 }, { recibido_tarde_en: "ayer" }]) {
+      const { cliente } = lectura({ pedidos_de_campania: [recibido()], pedido_lineas: lineasTarde(rota) });
+      await expect(crearFuentePedidosRpc(cliente).obtenerPedidos()).rejects.toBeInstanceOf(RespuestaInesperada);
+    }
+  });
+});
+
+describe("lo que no llegó: la decisión (decidir_lo_que_no_llego)", () => {
+  const decidido = "2026-11-27T15:00:00+00:00";
+  const respuesta = (extra: Record<string, unknown> = {}) => [
+    { pedido_id: PEDIDO, estado: "RECIBIDO", faltante_decision: "DESCONTAR", monto_faltante: 42_150, monto_descontado: 42_150, decidido_en: decidido, ya_estaba: false, ...extra },
+  ];
+
+  it("descontar manda el pedido y «DESCONTAR», y devuelve lo que bajó la deuda en pesos (al centavo)", async () => {
+    const { cliente, llamarRpc } = clienteCon({ decidir_lo_que_no_llego: respuesta() });
+    const resultado = await crearAccionesPedidosRpc(cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "descontar" });
+
+    expect(resultado).toEqual({ ok: true, valor: { pedidoId: PEDIDO, decision: "DESCONTADA", decididaEn: decidido, montoDescontado: 421.5 } });
+    expect(llamarRpc).toHaveBeenCalledTimes(1);
+    expect(llamarRpc).toHaveBeenCalledWith("decidir_lo_que_no_llego", { p_pedido_id: PEDIDO, p_decision: "DESCONTAR" });
+  });
+
+  it("esperar manda «ESPERAR» y no baja nada", async () => {
+    const { cliente, llamarRpc } = clienteCon({ decidir_lo_que_no_llego: respuesta({ faltante_decision: "ESPERAR", monto_descontado: null }) });
+    const resultado = await crearAccionesPedidosRpc(cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" });
+
+    expect(resultado).toEqual({ ok: true, valor: { pedidoId: PEDIDO, decision: "EN_ESPERA", decididaEn: decidido, montoDescontado: 0 } });
+    expect(llamarRpc).toHaveBeenCalledWith("decidir_lo_que_no_llego", { p_pedido_id: PEDIDO, p_decision: "ESPERAR" });
+  });
+
+  it("un reintento (ya_estaba) cuenta como decidido: la base no descuenta dos veces y la vista lo ve igual", async () => {
+    const { cliente } = clienteCon({ decidir_lo_que_no_llego: respuesta({ ya_estaba: true }) });
+    expect(await crearAccionesPedidosRpc(cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "descontar" })).toMatchObject({ ok: true, valor: { decision: "DESCONTADA", montoDescontado: 421.5 } });
+  });
+
+  it("cada rechazo de la base vuelve con su texto: no está recibido, no falta nada, ya se descontó, sin permiso, no existe", async () => {
+    const casos: Array<[string, string, RegExp]> = [
+      ["PE006", "Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está. Recargá la bandeja.", /^Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está\. Recargá la bandeja\.$/],
+      ["PE007", "", /^A este pedido no le falta nada: llegó todo lo autorizado\. Recargá la lista/],
+      ["PE009", "", /^Ya se descontó lo que no llegó de este pedido y no se cambia\. Si llegó después, avisale a un administrador\.$/],
+      ["PE001", "", /^El pedido no existe o no es de un colportor de tus campañas/],
+      ["42501", "No podés decidir este pedido: no es de una campaña tuya que siga abierta.", /^No podés decidir este pedido: no es de una campaña tuya que siga abierta\.$/],
+      ["42501", "permission denied for function decidir_lo_que_no_llego", /^Solo el coordinador de la campaña o un administrador puede decidir/],
+      ["XX999", "algo raro", /^No pudimos guardar qué pasa con lo que no llegó\. Probá de nuevo; si sigue igual, avisá al equipo\.$/],
+    ];
+    for (const [codigo, mensaje, esperado] of casos) {
+      const { cliente } = clienteCon({ decidir_lo_que_no_llego: rechazo(codigo, mensaje) });
+      const resultado = await crearAccionesPedidosRpc(cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "descontar" });
+      expect(resultado).toMatchObject({ ok: false, causa: "rechazado" });
+      expect(resultado && !resultado.ok ? resultado.mensaje : "").toMatch(esperado);
+    }
+  });
+
+  it("la sesión vencida vuelve como resultado con su aviso; una caída de la red sigue como excepción (la vista dice «sin conexión»)", async () => {
+    const vencida = clienteCon({ decidir_lo_que_no_llego: new ErrorSupabase("", 401, "PGRST301") });
+    expect(await crearAccionesPedidosRpc(vencida.cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).toEqual({ ok: false, causa: "rechazado", mensaje: MENSAJE_SESION_VENCIDA });
+    for (const falla of [sinRed(), new ErrorSupabase("", 503), new ErrorSupabase("", 429)]) {
+      const caida = clienteCon({ decidir_lo_que_no_llego: falla });
+      await expect(crearAccionesPedidosRpc(caida.cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).rejects.toBe(falla);
+    }
+  });
+
+  it("un id que no es uuid o una acción rara no llegan a la base", async () => {
+    const { cliente, llamarRpc } = clienteCon({ decidir_lo_que_no_llego: respuesta() });
+    const acciones = crearAccionesPedidosRpc(cliente);
+
+    expect(await acciones.decidirDiferencia?.({ pedidoId: "no-es-uuid", accion: "descontar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await acciones.decidirDiferencia?.({ pedidoId: undefined as never, accion: "descontar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await acciones.decidirDiferencia?.({ pedidoId: PEDIDO, accion: "perdonar" as never })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await acciones.decidirDiferencia?.(null as never)).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(llamarRpc).not.toHaveBeenCalled();
+  });
+
+  it("una respuesta sin filas, sin la decisión o con una que el contrato no conoce falla con un error propio", async () => {
+    for (const mala of [[], respuesta({ faltante_decision: null }), respuesta({ faltante_decision: "PERDONAR" }), respuesta({ decidido_en: "ayer" })]) {
+      const { cliente } = clienteCon({ decidir_lo_que_no_llego: mala });
+      await expect(crearAccionesPedidosRpc(cliente).decidirDiferencia?.({ pedidoId: PEDIDO, accion: "descontar" })).rejects.toBeInstanceOf(RespuestaInesperada);
+    }
+  });
+});
+
 describe("decisiones (autorizar_pedido, rechazar_pedido, autorizar_transferencia, rechazar_transferencia)", () => {
   const decidido = "2026-11-24T15:00:00+00:00";
 

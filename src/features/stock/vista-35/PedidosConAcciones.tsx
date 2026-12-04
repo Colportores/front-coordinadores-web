@@ -23,6 +23,6 @@ export function PedidosConAcciones({
   ciudadInicialId?: string | null;
   pestanaInicial?: Pestana | null;
 }) {
-  const [simuladas] = useState(() => crearAccionesSimuladas());
+  const [simuladas] = useState(() => crearAccionesSimuladas(datos));
   return <PedidosVista datos={datos} acciones={acciones ?? simuladas} ciudadInicialId={ciudadInicialId} pestanaInicial={pestanaInicial} />;
 }
