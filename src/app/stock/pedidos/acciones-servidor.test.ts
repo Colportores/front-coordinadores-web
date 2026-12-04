@@ -20,6 +20,8 @@ function acciones() {
   return {
     decidir: vi.fn(async () => resuelta),
     editarLimite: vi.fn(async (limite: number | null) => ({ ok: true as const, valor: { limiteDeDeuda: limite } })),
+    cargarPedido: vi.fn(async () => ({ ok: true as const, valor: { id: PEDIDO, numero: "#232", estado: "BORRADOR" as const, cargadoEn: "2026-12-04T13:40:00Z" } })),
+    eliminarBorrador: vi.fn(async (id: string) => ({ ok: true as const, valor: { id } })),
     decidirDiferencia: vi.fn(async ({ pedidoId }: { pedidoId: string }) => ({
       ok: true as const,
       valor: { pedidoId, decision: "DESCONTADA" as const, decididaEn: "2026-11-27T15:00:00Z", montoDescontado: 421.5 },
@@ -140,5 +142,46 @@ describe("lo que no llegó (#229)", () => {
     await expect(crearAccionesPedidos().decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).rejects.toThrow(/no está conectada/);
     conectadas.valor = { decidir: vi.fn() };
     await expect(crearAccionesPedidos().decidirDiferencia?.({ pedidoId: PEDIDO, accion: "esperar" })).rejects.toThrow(/no puede decidir lo que no llegó/);
+  });
+
+  it("al cargar un pedido a nombre del colportor pasan solo el colportor, la nota, el producto con su cantidad, si se autoriza y el borrador (ni nombres, ni costos, ni deuda)", async () => {
+    const a = acciones();
+    conectadas.valor = a;
+    const desdeElNavegador = {
+      id: PEDIDO,
+      colportorId: PRODUCTO,
+      nota: "Me lo pidió por teléfono",
+      lineas: [{ productoId: PRODUCTO, nombre: "La Gran Esperanza", cantidad: 25, costoUnitario: 1, monto: 99 }],
+      autorizar: true,
+      deuda: 0,
+      coordinadorId: "otro",
+    } as never;
+    await crearAccionesPedidos().cargarPedido?.(desdeElNavegador);
+    expect(a.cargarPedido).toHaveBeenCalledWith({
+      id: PEDIDO,
+      colportorId: PRODUCTO,
+      nota: "Me lo pidió por teléfono",
+      lineas: [{ productoId: PRODUCTO, nombre: "", cantidad: 25 }],
+      autorizar: true,
+    });
+  });
+
+  it("un pedido nuevo no lleva id; lo que no es lista de líneas ni nota llega vacío y la fuente lo rechaza", async () => {
+    const a = acciones();
+    conectadas.valor = a;
+    await crearAccionesPedidos().cargarPedido?.({ colportorId: PRODUCTO, nota: 5, lineas: "muchas", autorizar: false } as never);
+    expect(a.cargarPedido).toHaveBeenCalledWith({ colportorId: PRODUCTO, nota: null, lineas: [], autorizar: false });
+  });
+
+  it("eliminar un borrador pasa el id; sin fuente que lo sepa, falla en voz alta", async () => {
+    const a = acciones();
+    conectadas.valor = a;
+    expect(await crearAccionesPedidos().eliminarBorrador?.(PEDIDO)).toEqual({ ok: true, valor: { id: PEDIDO } });
+    expect(a.eliminarBorrador).toHaveBeenCalledWith(PEDIDO);
+
+    const completas = acciones();
+    conectadas.valor = { decidir: completas.decidir, editarLimite: completas.editarLimite };
+    await expect(crearAccionesPedidos().cargarPedido?.({} as never)).rejects.toThrow(/no puede cargar/);
+    await expect(crearAccionesPedidos().eliminarBorrador?.(PEDIDO)).rejects.toThrow(/no puede eliminar/);
   });
 });

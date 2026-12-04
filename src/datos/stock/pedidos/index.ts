@@ -67,6 +67,16 @@ function accionesDeSesion(): AccionesPedidos {
   };
   return {
     decidir: async (decision) => (await crear()).decidir(decision),
+    cargarPedido: async (pedido) => {
+      const acciones = await crear();
+      if (!acciones.cargarPedido) throw new Error("La fuente no puede cargar pedidos.");
+      return acciones.cargarPedido(pedido);
+    },
+    eliminarBorrador: async (id) => {
+      const acciones = await crear();
+      if (!acciones.eliminarBorrador) throw new Error("La fuente no puede eliminar borradores.");
+      return acciones.eliminarBorrador(id);
+    },
     editarLimite: async (limite, campaniaId) => {
       const acciones = await crear();
       if (!acciones.editarLimite) throw new Error("La fuente no puede editar el límite.");
