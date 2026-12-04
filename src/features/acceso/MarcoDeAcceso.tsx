@@ -46,7 +46,7 @@ export const CLASE_DE_CAMPO =
 
 export const CLASE_DE_ENLACE = "text-[13px] font-semibold text-marca underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acento";
 
-export function MarcoDeAcceso({ children }: { children: ReactNode }) {
+export function MarcoDeAcceso({ children, pie = "Unión Uruguaya" }: { children: ReactNode; /** La línea de abajo de la columna de marca («Entraste como …» en la aceptación de los Términos, 38T). */ pie?: string }) {
   return (
     <main className="grid min-h-screen bg-fondo lg:grid-cols-[420px_minmax(0,1fr)]">
       <div className="hidden flex-col justify-between bg-marca p-10 text-superficie lg:flex">
@@ -56,7 +56,7 @@ export function MarcoDeAcceso({ children }: { children: ReactNode }) {
           <span className="font-mono text-etiqueta tracking-[.2em] text-marca-clara">PANEL DE COORDINADORES</span>
           <span className="font-serif text-[28px] leading-tight font-semibold text-pretty">Tu campaña, ciudad por ciudad.</span>
         </div>
-        <span className="text-chico text-marca-clara">Unión Uruguaya</span>
+        <span className="text-chico text-marca-clara wrap-anywhere">{pie}</span>
       </div>
 
       <div className="flex items-center justify-center p-6 sm:p-10">
