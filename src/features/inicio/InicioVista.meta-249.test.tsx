@@ -114,6 +114,13 @@ describe("InicioVista · «N% de la meta» (#249)", () => {
     expect(renglon(/^Artigas/)).toHaveTextContent("67% de la meta");
   });
 
+  it("995 de 1000 dice 99% y 1000 de 1000 dice 100%: «100%» solo al cumplir la meta", async () => {
+    await montar({ tablero: await conMetas({ rivera: { metaLibros: 1000, avanceLibros: 995 }, artigas: { metaLibros: 1000, avanceLibros: 1000 } }, null) });
+
+    expect(renglon(/^Rivera/)).toHaveTextContent("99% de la meta");
+    expect(renglon(/^Artigas/)).toHaveTextContent("100% de la meta");
+  });
+
   it("mirando un día anterior se ve el de ese día, y volver a hoy trae el de hoy", async () => {
     const a = await montar();
     expect(renglon(/^Rivera/)).toHaveTextContent("62% de la meta");

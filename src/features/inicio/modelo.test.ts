@@ -339,6 +339,11 @@ describe("«N% de la meta» (#249)", () => {
   it("el porcentaje: entero, puede pasar de 100, nunca baja de 0 y sin meta no hay", () => {
     expect(porcentajeDeMeta({ metaLibros: 200, avanceLibros: 124 })).toBe(62);
     expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: 250 })).toBe(250);
+    // «100%» solo al cumplirla: de 99,5 a 99,99 % queda en 99.
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 995 })).toBe(99);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 999 })).toBe(99);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 1000 })).toBe(100);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 1004 })).toBe(100);
     expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: 0 })).toBe(0);
     expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: -5 })).toBe(0);
     expect(porcentajeDeMeta({ metaLibros: 0, avanceLibros: 5 })).toBeNull();

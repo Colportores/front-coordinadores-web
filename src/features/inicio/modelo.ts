@@ -146,10 +146,15 @@ export type ElementoDeLista =
       metaTexto: string;
     };
 
-/** El avance sobre la meta, en porcentaje entero (como «62% de la meta»). Puede pasar de 100; nunca baja de 0 ni es infinito. */
+/**
+ * El avance sobre la meta, en porcentaje entero (como «62% de la meta»). Puede pasar de 100; nunca baja de 0 ni es infinito.
+ * «100%» se dice solo al cumplirla: mientras falten libros el tope es 99 (995 de 1000 es 99,5 %, no una meta cumplida; decisión
+ * del orquestador, 04/12, «el texto dice la verdad»).
+ */
 export function porcentajeDeMeta(meta: AvanceDeMeta | null | undefined): number | null {
   if (!meta || !(meta.metaLibros > 0)) return null;
-  return Math.max(0, Math.round((meta.avanceLibros / meta.metaLibros) * 100));
+  const redondeado = Math.max(0, Math.round((meta.avanceLibros / meta.metaLibros) * 100));
+  return meta.avanceLibros < meta.metaLibros ? Math.min(redondeado, 99) : redondeado;
 }
 
 /** «62% de la meta» (con `· campaña` para la de todas las ciudades); `""` si nadie tiene meta. */

@@ -125,7 +125,7 @@ describe("InicioVista · QA #249 · datos límite", () => {
     expect(renglon(/^Todas las ciudades/)).not.toHaveTextContent("de la meta");
   });
 
-  it.skip("QA #249: 995 de 1000 libros se escribe «100% de la meta» aunque faltan 5 (redondeo): no debe decir 100 % hasta cumplirla", async () => {
+  it("QA #249: 995 de 1000 libros se escribe «100% de la meta» aunque faltan 5 (redondeo): no debe decir 100 % hasta cumplirla", async () => {
     await montar({ tablero: await conMetas({ rivera: { metaLibros: 1000, avanceLibros: 995 } }, null) });
 
     // Un coordinador que lee «100% de la meta» entiende que se cumplió: con 5 libros por vender no es cierto (pregunta P1 de QA).
