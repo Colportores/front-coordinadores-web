@@ -48,6 +48,28 @@ export function crearAccionesPedidos(): AccionesPedidos {
       const d = decision as unknown as Partial<Record<string, unknown>> | null | undefined;
       return decidir({ pedidoId: d?.pedidoId as string, accion: d?.accion as "descontar" });
     },
+    async cargarPedido(pedido) {
+      "use server";
+      const cargar = conectadas().cargarPedido;
+      if (!cargar) throw new Error("La fuente no puede cargar pedidos.");
+      // Del navegador solo pasan el colportor, la nota, el id y la cantidad de cada producto, si se autoriza y el borrador que se
+      // vuelve a guardar: nunca un nombre, un costo ni una deuda (la base los pone). Lo que no es lista llega vacío y la fuente lo rechaza.
+      const p = pedido as unknown as Partial<Record<string, unknown>> | null | undefined;
+      const lineas = Array.isArray(p?.lineas) ? (p.lineas as Array<Partial<Record<string, unknown>> | null>) : [];
+      return cargar({
+        ...(typeof p?.id === "string" ? { id: p.id } : {}),
+        colportorId: p?.colportorId as string,
+        nota: typeof p?.nota === "string" ? p.nota : null,
+        lineas: lineas.map((l) => ({ productoId: l?.productoId as string, nombre: "", cantidad: l?.cantidad as number })),
+        autorizar: p?.autorizar as boolean,
+      });
+    },
+    async eliminarBorrador(id) {
+      "use server";
+      const eliminar = conectadas().eliminarBorrador;
+      if (!eliminar) throw new Error("La fuente no puede eliminar borradores.");
+      return eliminar(id);
+    },
     async editarLimite(limite, campaniaId) {
       "use server";
       const editar = conectadas().editarLimite;

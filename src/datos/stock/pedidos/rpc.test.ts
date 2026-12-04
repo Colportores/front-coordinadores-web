@@ -751,3 +751,220 @@ describe("editar el límite (definir_limite_de_deuda_de_campania)", () => {
     await expect(crearAccionesPedidosRpc(caida.cliente).editarLimite?.(1000, CAMPANIA)).rejects.toThrow("sin red");
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// El alta del coordinador a nombre del colportor (#248, backend-supabase#350, 0221)
+// ---------------------------------------------------------------------------------------------------------------------
+
+const JOAQUIN = "aaaaaaaa-aaaa-4aaa-8aaa-000000000009";
+const BORRADOR = "dddddddd-dddd-4ddd-8ddd-0000000000b1";
+
+const filaDeColportor = (extra: Record<string, unknown> = {}) => ({
+  colportor_id: JOAQUIN,
+  nombre: "Joaquín",
+  apellido: "Duarte",
+  ciudad_id: RIVERA,
+  ciudad_nombre: "Rivera",
+  departamento: "Rivera",
+  deuda_actual: 1_240_000,
+  por_cobrar: 390_000,
+  libros_por_entregar: 2,
+  ultimo_deposito_fecha: "2026-11-24T02:30:00+00:00",
+  ultimo_deposito_monto: 700_000,
+  stock: [{ producto_id: PRODUCTO_A, nombre: "La Gran Esperanza", cantidad: 1 }],
+  limite_deuda: 5_000_000,
+  ...extra,
+});
+
+const productosParaPedir = [
+  { producto_id: PRODUCTO_A, nombre: "La Gran Esperanza", categoria: "BONIFICABLES", precio_base_compra: 145_000 },
+  { producto_id: PRODUCTO_B, nombre: "Revista Vida Feliz", categoria: "REVISTAS", precio_base_compra: 19_050 },
+];
+
+describe("lectura del alta del coordinador (0221)", () => {
+  it("trae a quién y qué se puede pedir, en pesos, y el límite de la campaña", async () => {
+    const { cliente, llamarRpc } = lectura({ colportores_para_pedir: [filaDeColportor()], productos_para_pedir: productosParaPedir });
+    const datos = await crearFuentePedidosRpc(cliente).obtenerPedidos();
+
+    expect(llamarRpc).toHaveBeenCalledWith("colportores_para_pedir", { p_campania_id: CAMPANIA });
+    expect(llamarRpc).toHaveBeenCalledWith("productos_para_pedir", {});
+    expect(datos?.paraCargarPedido).toEqual({
+      colportores: [
+        {
+          id: JOAQUIN,
+          nombre: "Joaquín Duarte",
+          ciudadId: RIVERA,
+          cuenta: { deuda: 12_400, porCobrar: 3900, librosPorEntregar: 2, ultimoDeposito: { dia: "2026-11-23", monto: 7000 } },
+          stock: [{ nombre: "La Gran Esperanza", cantidad: 1 }],
+        },
+      ],
+      productos: [
+        { id: PRODUCTO_A, nombre: "La Gran Esperanza", categoria: "LIBRO", costoUnitario: 1450 },
+        { id: PRODUCTO_B, nombre: "Revista Vida Feliz", categoria: "REVISTA", costoUnitario: 190.5 },
+      ],
+    });
+    // Es la primera RPC que le da el límite al panel: ya no es «sin leer».
+    expect(datos?.limiteDeDeuda).toBe(50_000);
+    expect(datos?.limiteSinLeer).toBe(false);
+  });
+
+  it("una campaña sin límite (null) lo dice; sin colportores no se afirma nada del límite", async () => {
+    const sinLimite = lectura({ colportores_para_pedir: [filaDeColportor({ limite_deuda: null })], productos_para_pedir: productosParaPedir });
+    const a = await crearFuentePedidosRpc(sinLimite.cliente).obtenerPedidos();
+    expect(a).toMatchObject({ limiteDeDeuda: null, limiteSinLeer: false });
+
+    const sinGente = lectura({ colportores_para_pedir: [], productos_para_pedir: productosParaPedir });
+    const b = await crearFuentePedidosRpc(sinGente.cliente).obtenerPedidos();
+    expect(b?.paraCargarPedido).toEqual({ colportores: [], productos: expect.any(Array) });
+    expect(b).toMatchObject({ limiteDeDeuda: null, limiteSinLeer: true });
+  });
+
+  it("si la base todavía no tiene las RPC (o la lectura falla) la bandeja sigue y no hay alta", async () => {
+    for (const falla of [rechazo("PGRST202", "Could not find the function", 404), sinRed(), new RespuestaInesperada("colportores_para_pedir", "no es una lista")]) {
+      const { cliente } = lectura({ colportores_para_pedir: falla, productos_para_pedir: productosParaPedir });
+      const datos = await crearFuentePedidosRpc(cliente).obtenerPedidos();
+      expect(datos?.pedidos).toHaveLength(1);
+      expect(datos?.paraCargarPedido).toBeUndefined();
+      expect(datos).toMatchObject({ limiteDeDeuda: null, limiteSinLeer: true });
+    }
+  });
+
+  it("un stock que no es una lista no se adivina: sin alta, pero con bandeja", async () => {
+    const { cliente } = lectura({ colportores_para_pedir: [filaDeColportor({ stock: "mucho" })], productos_para_pedir: productosParaPedir });
+    expect((await crearFuentePedidosRpc(cliente).obtenerPedidos())?.paraCargarPedido).toBeUndefined();
+  });
+
+  it("la ciudad de un colportor que la campaña ya no lista no se pierde", async () => {
+    const { cliente } = lectura({ colportores_para_pedir: [filaDeColportor({ ciudad_id: ARTIGAS, ciudad_nombre: "Artigas", departamento: "Artigas" })], productos_para_pedir: productosParaPedir });
+    const datos = await crearFuentePedidosRpc(cliente).obtenerPedidos();
+    expect(datos?.ciudades.map((c) => c.nombre).sort()).toEqual(["Artigas", "Rivera"]);
+  });
+
+  it("el borrador del coordinador sale en la bandeja con su nota, sin hora de decisión y como cargado por él", async () => {
+    const { cliente } = lectura({
+      pedidos_de_campania: [filaDePedido({ pedido_id: BORRADOR, numero: 232, estado: "BORRADOR", origen: "COORDINADOR", nota: "Me lo pidió por teléfono" })],
+    });
+    const datos = await crearFuentePedidosRpc(cliente).obtenerPedidos();
+    expect(datos?.pedidos[0]).toMatchObject({ id: BORRADOR, numero: "#232", estado: "BORRADOR", resueltoEn: null, cargadoPorElCoordinador: true, nota: "Me lo pidió por teléfono" });
+  });
+
+  it("un pedido del colportor no lleva marca de coordinador ni nota; uno del coordinador ya autorizado conserva la marca", async () => {
+    const { cliente } = lectura({
+      pedidos_de_campania: [
+        filaDePedido(),
+        filaDePedido({ pedido_id: BORRADOR, numero: 232, estado: "AUTORIZADO", origen: "COORDINADOR", decidido_en: "2026-11-24T10:00:00+00:00", nota: null }),
+      ],
+    });
+    const datos = await crearFuentePedidosRpc(cliente).obtenerPedidos();
+    expect(datos?.pedidos[0]).not.toHaveProperty("cargadoPorElCoordinador");
+    expect(datos?.pedidos[0]).not.toHaveProperty("nota");
+    expect(datos?.pedidos[1]).toMatchObject({ estado: "AUTORIZADO", cargadoPorElCoordinador: true, resueltoEn: "2026-11-24T10:00:00+00:00" });
+    expect(datos?.pedidos[1]).not.toHaveProperty("nota");
+  });
+});
+
+describe("cargar un pedido a nombre del colportor (0221)", () => {
+  const nuevo = { colportorId: JOAQUIN, nota: " Me lo pidió por teléfono ", lineas: [{ productoId: PRODUCTO_A, nombre: "x", cantidad: 25 }], autorizar: false };
+  const respuesta = (extra: Record<string, unknown> = {}) => [
+    { pedido_id: BORRADOR, numero: 232, estado: "BORRADOR", monto_total: 3_625_000, monto_autorizado: null, limite_deuda: 5_000_000, supera_limite_por: null, cargado_en: "2026-12-04T13:40:00+00:00", decidido_en: null, deshacer_hasta: null, ya_estaba: false, ...extra },
+  ];
+
+  it("guarda un borrador: manda solo ids, cantidades y la nota recortada, y devuelve número, estado y hora", async () => {
+    const { cliente, llamarRpc } = clienteCon({ cargar_pedido_a_nombre_del_colportor: respuesta() });
+    const r = await crearAccionesPedidosRpc(cliente).cargarPedido?.(nuevo);
+
+    expect(llamarRpc).toHaveBeenCalledWith("cargar_pedido_a_nombre_del_colportor", {
+      p_colportor_id: JOAQUIN,
+      p_lineas: [{ producto_id: PRODUCTO_A, cantidad: 25 }],
+      p_nota: "Me lo pidió por teléfono",
+      p_autorizar: false,
+    });
+    expect(r).toEqual({ ok: true, valor: { id: BORRADOR, numero: "#232", estado: "BORRADOR", cargadoEn: "2026-12-04T13:40:00+00:00" } });
+  });
+
+  it("autorizarlo en el mismo paso o volver a guardar el borrador manda su id; la hora es la de la decisión", async () => {
+    const { cliente, llamarRpc } = clienteCon({
+      cargar_pedido_a_nombre_del_colportor: respuesta({ estado: "AUTORIZADO", decidido_en: "2026-12-04T13:41:00+00:00", monto_autorizado: 3_625_000, deshacer_hasta: "2026-12-04T13:41:08+00:00" }),
+    });
+    const r = await crearAccionesPedidosRpc(cliente).cargarPedido?.({ ...nuevo, id: BORRADOR, nota: null, autorizar: true });
+    expect(llamarRpc).toHaveBeenCalledWith("cargar_pedido_a_nombre_del_colportor", expect.objectContaining({ p_pedido_id: BORRADOR, p_autorizar: true, p_nota: null }));
+    expect(r).toMatchObject({ ok: true, valor: { estado: "AUTORIZADO", cargadoEn: "2026-12-04T13:41:00+00:00" } });
+  });
+
+  it.each([
+    ["sin colportor", { colportorId: "" }],
+    ["con un colportor que no es uuid", { colportorId: "joaquin" }],
+    ["sin líneas", { lineas: [] }],
+    ["con un producto que no es uuid", { lineas: [{ productoId: "x", nombre: "", cantidad: 1 }] }],
+    ["con cantidad cero", { lineas: [{ productoId: PRODUCTO_A, nombre: "", cantidad: 0 }] }],
+    ["con más de 9.999 unidades", { lineas: [{ productoId: PRODUCTO_A, nombre: "", cantidad: 10_000 }] }],
+    ["con cantidad con decimales", { lineas: [{ productoId: PRODUCTO_A, nombre: "", cantidad: 1.5 }] }],
+    ["con un producto repetido", { lineas: [{ productoId: PRODUCTO_A, nombre: "", cantidad: 1 }, { productoId: PRODUCTO_A, nombre: "", cantidad: 2 }] }],
+    ["con un id de borrador que no es uuid", { id: "pedido-nuevo-1" }],
+    ["sin decir si se autoriza", { autorizar: undefined }],
+  ])("un pedido %s no llega a la base", async (_caso, cambio) => {
+    const { cliente, llamarRpc } = clienteCon({});
+    const r = await crearAccionesPedidosRpc(cliente).cargarPedido?.({ ...nuevo, ...cambio } as never);
+    expect(r).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(llamarRpc).not.toHaveBeenCalled();
+  });
+
+  it("una nota de más de 500 caracteres (por caracteres, no por unidades UTF-16) no llega a la base", async () => {
+    const { cliente, llamarRpc } = clienteCon({ cargar_pedido_a_nombre_del_colportor: respuesta() });
+    const acciones = crearAccionesPedidosRpc(cliente);
+    expect(await acciones.cargarPedido?.({ ...nuevo, nota: "😀".repeat(500) })).toMatchObject({ ok: true });
+    expect(await acciones.cargarPedido?.({ ...nuevo, nota: "x".repeat(501) })).toMatchObject({ ok: false, mensaje: expect.stringContaining("500") });
+    expect(llamarRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["PE010", "Este colportor no está inscripto"],
+    ["PE011", "Alguna línea"],
+    ["PE012", "500 caracteres"],
+    ["PE013", "ya no es un borrador"],
+    ["PE001", "no existe"],
+  ])("el rechazo %s vuelve con su texto cuando la base no manda uno", async (codigo, texto) => {
+    const { cliente } = clienteCon({ cargar_pedido_a_nombre_del_colportor: rechazo(codigo, "") });
+    expect(await crearAccionesPedidosRpc(cliente).cargarPedido?.(nuevo)).toMatchObject({ ok: false, causa: "rechazado", mensaje: expect.stringContaining(texto) });
+  });
+
+  it("el texto de la base gana; un código desconocido cae al genérico; la sesión vencida avisa; la caída sigue como excepción", async () => {
+    const propio = clienteCon({ cargar_pedido_a_nombre_del_colportor: rechazo("PE013", "Este pedido ya se autorizó.") });
+    expect(await crearAccionesPedidosRpc(propio.cliente).cargarPedido?.(nuevo)).toEqual({ ok: false, causa: "rechazado", mensaje: "Este pedido ya se autorizó." });
+    const raro = clienteCon({ cargar_pedido_a_nombre_del_colportor: rechazo("XX999", "") });
+    expect(await crearAccionesPedidosRpc(raro.cliente).cargarPedido?.(nuevo)).toMatchObject({ ok: false, mensaje: expect.stringContaining("No pudimos cargar el pedido") });
+    const vencida = clienteCon({ cargar_pedido_a_nombre_del_colportor: new ErrorSupabase("", 401, "PGRST301") });
+    expect(await crearAccionesPedidosRpc(vencida.cliente).cargarPedido?.(nuevo)).toEqual({ ok: false, causa: "rechazado", mensaje: MENSAJE_SESION_VENCIDA });
+    const caida = clienteCon({ cargar_pedido_a_nombre_del_colportor: sinRed() });
+    await expect(crearAccionesPedidosRpc(caida.cliente).cargarPedido?.(nuevo)).rejects.toThrow("sin red");
+  });
+
+  it("una respuesta con un estado que no es de un alta no se adivina", async () => {
+    const { cliente } = clienteCon({ cargar_pedido_a_nombre_del_colportor: respuesta({ estado: "RECIBIDO" }) });
+    await expect(crearAccionesPedidosRpc(cliente).cargarPedido?.(nuevo)).rejects.toBeInstanceOf(RespuestaInesperada);
+  });
+});
+
+describe("eliminar un borrador (0221)", () => {
+  it("llama a eliminar_borrador_de_pedido con el id y devuelve el id", async () => {
+    const { cliente, llamarRpc } = clienteCon({ eliminar_borrador_de_pedido: [{ pedido_id: BORRADOR, ya_estaba: false }] });
+    expect(await crearAccionesPedidosRpc(cliente).eliminarBorrador?.(BORRADOR)).toEqual({ ok: true, valor: { id: BORRADOR } });
+    expect(llamarRpc).toHaveBeenCalledWith("eliminar_borrador_de_pedido", { p_pedido_id: BORRADOR });
+  });
+
+  it("un reintento sobre el que ya se eliminó sale igual; un id que no es uuid no llega a la base", async () => {
+    const { cliente, llamarRpc } = clienteCon({ eliminar_borrador_de_pedido: [{ pedido_id: BORRADOR, ya_estaba: true }] });
+    expect(await crearAccionesPedidosRpc(cliente).eliminarBorrador?.(BORRADOR)).toMatchObject({ ok: true });
+    expect(await crearAccionesPedidosRpc(cliente).eliminarBorrador?.("no-es-uuid")).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(llamarRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("PE013 (ya se autorizó) y PE001 vuelven con su texto; la caída sigue como excepción", async () => {
+    const autorizado = clienteCon({ eliminar_borrador_de_pedido: rechazo("PE013", "") });
+    expect(await crearAccionesPedidosRpc(autorizado.cliente).eliminarBorrador?.(BORRADOR)).toMatchObject({ ok: false, mensaje: expect.stringContaining("ya no es un borrador") });
+    const raro = clienteCon({ eliminar_borrador_de_pedido: rechazo("XX999", "") });
+    expect(await crearAccionesPedidosRpc(raro.cliente).eliminarBorrador?.(BORRADOR)).toMatchObject({ ok: false, mensaje: expect.stringContaining("No pudimos eliminar el borrador") });
+    const caida = clienteCon({ eliminar_borrador_de_pedido: sinRed() });
+    await expect(crearAccionesPedidosRpc(caida.cliente).eliminarBorrador?.(BORRADOR)).rejects.toThrow("sin red");
+  });
+});
