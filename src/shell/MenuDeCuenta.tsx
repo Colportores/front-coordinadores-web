@@ -6,6 +6,7 @@ import { DropdownMenu } from "radix-ui";
 import type { ResultadoCierre } from "@/auth/acceso";
 import { rutaDeAcceso } from "@/auth/guarda";
 import { textoDeVersion, versionDelPanel } from "@/config/version";
+import { useTerminos } from "@/features/terminos/ProveedorDeTerminos";
 import { cn } from "@/lib/utils";
 import { esperarYSalir } from "@/shell/trabajo-pendiente";
 
@@ -43,6 +44,8 @@ export function MenuDeCuenta({
   const [abierto, setAbierto] = useState(false);
   const [estado, setEstado] = useState<Estado>("reposo");
   const cerrando = useRef(false);
+  // Con los Términos sin aceptar el proxy frena toda server action, también esta: se cierra por la ruta que deja abierta.
+  const terminos = useTerminos();
 
   async function cerrar() {
     if (cerrando.current) return;
@@ -57,6 +60,11 @@ export function MenuDeCuenta({
         // `fallo`: una inscripción no salió. `ocupado` o ya se fue de la pantalla: no es de este cierre y no hay nada que avisar.
         setEstado(salida === "fallo" ? "cambios-sin-guardar" : "reposo");
         setAbierto(false);
+        return;
+      }
+      if (terminos.pendiente !== null) {
+        // La pantalla de los Términos cierra la sesión (el proxy frena la server action de siempre).
+        terminos.cerrarSesion();
         return;
       }
       try {
