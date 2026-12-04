@@ -22,14 +22,14 @@ const acciones = () => ({ decidir: vi.fn(async () => ({ ok: false as const, caus
 const pestana = (nombre: RegExp) => screen.getByRole("tab", { name: nombre });
 
 describe("PedidosVista · accesibilidad (axe A/AA, sin contraste)", () => {
-  it("las tres pantallas del canvas: por autorizar, transferencia y despachados", async () => {
+  it("las tres pantallas del canvas: por autorizar, transferencia y autorizados", async () => {
     const { container } = render(<PedidosVista datos={datos()} acciones={acciones()} />);
     expect(await violaciones(container)).toEqual([]);
 
     await userEvent.click(pestana(/^Transferencias/));
     expect(await violaciones(container)).toEqual([]);
 
-    await userEvent.click(pestana(/^Despachados/));
+    await userEvent.click(pestana(/^Autorizados/));
     expect(await violaciones(container)).toEqual([]);
   });
 

@@ -91,7 +91,7 @@ describe("PedidosVista · QA · contraste de los textos de la vista (AA: 4,5:1)"
     ["etiqueta «Por autorizar» / «Supera el límite» (alerta sobre alerta-fondo)", "alerta", "alerta-fondo"],
     ["etiqueta «Rechazado» y error de motivo (peligro sobre peligro-fondo)", "peligro", "peligro-fondo"],
     ["aviso de éxito (exito sobre exito-fondo)", "exito", "exito-fondo"],
-    ["etiqueta «Autorizado» / «Despachado» (marca-media sobre marca-clara)", "marca-media", "marca-clara"],
+    ["etiqueta «Autorizado» (marca-media sobre marca-clara)", "marca-media", "marca-clara"],
     ["«Ver en Cuentas →» y paso actual (marca-media sobre superficie)", "marca-media", "superficie"],
     ["«Rechazar» (peligro sobre superficie)", "peligro", "superficie"],
     ["«Confirmar rechazo» (superficie sobre peligro)", "superficie", "peligro"],
@@ -212,7 +212,7 @@ describe("PedidosVista · QA · avisos de error", () => {
     await userEvent.keyboard("{Enter}");
     await plazo();
     expect(a.decidir).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("2");
+    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("4");
   });
 });
 
@@ -265,7 +265,7 @@ describe("PedidosVista · QA · acciones superpuestas", () => {
     expect(screen.getByRole("tab", { name: /^Transferencias/ })).toHaveAttribute("aria-selected", "true");
     await act(async () => espera.resolver(ok({ tipo: "pedido", id: "pedido-231", accion: "autorizar" })));
     expect(screen.getByRole("tab", { name: /^Transferencias/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("2");
+    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("4");
   });
 });
 

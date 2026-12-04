@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { AccionNoDisponible } from "@/components/AccionNoDisponible";
 import { cn } from "@/lib/utils";
 
 import { EtiquetaDeEstado } from "./EtiquetaDeEstado";
+import { PIE_FIJO } from "./FormularioDePedido";
 import { MAXIMO_DEL_MOTIVO, validarMotivo, type Detalle } from "./modelo";
 
 const BOTON =
@@ -180,6 +181,9 @@ export function DetalleDePedido({
   alCambiarCantidad,
   alCancelarReduccion,
   alAutorizarReducido,
+  alEditarBorrador,
+  alEliminarBorrador,
+  eliminando = false,
   diferencia,
 }: {
   detalle: Detalle;
@@ -197,10 +201,32 @@ export function DetalleDePedido({
   alCambiarCantidad: (indice: number, cantidad: number) => void;
   alCancelarReduccion: () => void;
   alAutorizarReducido: () => void;
+  /** Abre el formulario con lo que tiene el borrador. */
+  alEditarBorrador?: () => void;
+  /** Elimina el borrador, ya confirmado. */
+  alEliminarBorrador?: () => void;
+  /** Se está eliminando: los botones esperan la respuesta. */
+  eliminando?: boolean;
   /** Lo que hace falta para decidir lo que no llegó; sin él no hay botones (el bloque igual muestra la diferencia). */
   diferencia?: ControlesDeLaDiferencia;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const confirmacion = useRef<HTMLDivElement>(null);
+  const botonEliminar = useRef<HTMLButtonElement>(null);
+  // Qué recibe el foco tras abrir o cerrar la confirmación de eliminar (el botón que se tocó se desmonta: sin esto el foco cae al <body>).
+  const focoDeEliminar = useRef<"confirmar" | "boton" | null>(null);
+  useEffect(() => {
+    const destino = focoDeEliminar.current;
+    if (!destino) return;
+    focoDeEliminar.current = null;
+    if (destino === "confirmar") {
+      confirmacion.current?.scrollIntoView?.({ block: "nearest" });
+      confirmacion.current?.querySelector<HTMLElement>('[data-foco="cancelar-eliminar"]')?.focus();
+    } else {
+      botonEliminar.current?.focus();
+    }
+  }, [confirmandoEliminar]);
   const idMotivo = useId();
   const idError = `${idMotivo}-error`;
   const quien = detalle.tipo === "pedido" ? "pedido" : "transferencia";
@@ -355,7 +381,7 @@ export function DetalleDePedido({
       </div>
 
       {detalle.puedeDecidir && !rechazando && !detalle.reduccion && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
           <button
             type="button"
             data-foco="autorizar"
@@ -390,7 +416,7 @@ export function DetalleDePedido({
       )}
 
       {detalle.puedeDecidir && !rechazando && detalle.reduccion && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
           <button
             type="button"
             data-foco="autorizar"
@@ -410,8 +436,78 @@ export function DetalleDePedido({
         </div>
       )}
 
+      {detalle.esBorrador && !confirmandoEliminar && (
+        <div className={cn("flex flex-wrap items-center gap-2", PIE_FIJO)}>
+          <button
+            type="button"
+            data-foco="autorizar"
+            aria-label={`Autorizar ${detalle.nombreCorto}`}
+            onClick={alAutorizar}
+            className={cn(BOTON, "border-marca bg-marca text-superficie")}
+          >
+            Autorizar
+          </button>
+          {alEditarBorrador && (
+            <button
+              type="button"
+              data-foco="editar-borrador"
+              aria-label={`Editar ${detalle.nombreCorto}`}
+              onClick={alEditarBorrador}
+              className={cn(BOTON, "border-borde bg-superficie text-tinta-2")}
+            >
+              Editar
+            </button>
+          )}
+          {alEliminarBorrador && (
+            <button
+              type="button"
+              ref={botonEliminar}
+              data-foco="eliminar-borrador"
+              aria-label={`Eliminar borrador de ${detalle.nombreCorto}`}
+              onClick={() => {
+                focoDeEliminar.current = "confirmar";
+                setConfirmandoEliminar(true);
+              }}
+              className={cn(BOTON, "border-borde bg-superficie text-peligro")}
+            >
+              Eliminar borrador
+            </button>
+          )}
+        </div>
+      )}
+
+      {detalle.esBorrador && confirmandoEliminar && (
+        <div ref={confirmacion} role="group" aria-label="Eliminar el borrador" className={cn("flex flex-col gap-2", PIE_FIJO)}>
+          <p className="text-chico text-pretty text-tinta">¿Eliminás este borrador? No suma deuda, pero no se puede recuperar.</p>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              data-foco="cancelar-eliminar"
+              onClick={() => {
+                focoDeEliminar.current = "boton";
+                setConfirmandoEliminar(false);
+              }}
+              className={cn(BOTON, "min-h-9 border-transparent bg-transparent text-marca-media")}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              data-foco="confirmar-eliminar"
+              aria-disabled={eliminando}
+              onClick={() => {
+                if (!eliminando) alEliminarBorrador?.();
+              }}
+              className={cn(BOTON, "min-h-9 border-peligro bg-peligro text-superficie")}
+            >
+              {eliminando ? "Eliminando…" : "Sí, eliminar"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {detalle.puedeDecidir && rechazando && (
-        <div className="flex flex-col gap-2 rounded-control border border-borde p-3">
+        <div className={cn("flex flex-col gap-2", PIE_FIJO)}>
           <label htmlFor={idMotivo} className="text-etiqueta font-semibold tracking-etiqueta text-peligro">
             MOTIVO DEL RECHAZO · OBLIGATORIO
           </label>
