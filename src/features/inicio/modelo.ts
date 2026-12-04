@@ -1,5 +1,6 @@
 import type { Pestana } from "@/config/flags";
 import type {
+  AvanceDeMeta,
   CampaniaDelTablero,
   CiudadDelDia,
   ColportorDelDia,
@@ -132,7 +133,31 @@ export function recienEmpieza(resumen: Resumen, esHoy: boolean): boolean {
 
 export type ElementoDeLista =
   | { tipo: "grupo"; clave: string; etiqueta: string }
-  | { tipo: "item"; clave: string; seleccion: Seleccion; nombre: string; sigla: string; resumen: Resumen };
+  | {
+      tipo: "item";
+      clave: string;
+      seleccion: Seleccion;
+      nombre: string;
+      sigla: string;
+      resumen: Resumen;
+      /** La meta de la ciudad o de la campaña (renglón «Todas las ciudades»); `null` si nadie tiene meta: sin barra. */
+      meta: AvanceDeMeta | null;
+      /** «62% de la meta», y en el renglón de la campaña «62% de la meta · campaña». Vacío si no hay meta. */
+      metaTexto: string;
+    };
+
+/** El avance sobre la meta, en porcentaje entero (como «62% de la meta»). Puede pasar de 100; nunca baja de 0 ni es infinito. */
+export function porcentajeDeMeta(meta: AvanceDeMeta | null | undefined): number | null {
+  if (!meta || !(meta.metaLibros > 0)) return null;
+  return Math.max(0, Math.round((meta.avanceLibros / meta.metaLibros) * 100));
+}
+
+/** «62% de la meta» (con `· campaña` para la de todas las ciudades); `""` si nadie tiene meta. */
+export function metaTexto(meta: AvanceDeMeta | null | undefined, deCampania = false): string {
+  const porcentaje = porcentajeDeMeta(meta);
+  if (porcentaje === null) return "";
+  return `${porcentaje}% de la meta${deCampania ? " · campaña" : ""}`;
+}
 
 /** «Riv.», «Art.», «B. Un.»: la sigla de la barra angosta. El nombre completo va en el `title` y en el nombre accesible. */
 export function sigla(nombre: string): string {
@@ -150,7 +175,8 @@ export function sigla(nombre: string): string {
 
 export const SIN_DEPARTAMENTO = "SIN DEPARTAMENTO";
 
-export function elementosDeLista(ciudades: CiudadDelDia[]): ElementoDeLista[] {
+/** @param metaDeCampania la de `tablero.meta`: el renglón «Todas las ciudades» es la campaña. */
+export function elementosDeLista(ciudades: CiudadDelDia[], metaDeCampania: AvanceDeMeta | null = null): ElementoDeLista[] {
   const elementos: ElementoDeLista[] = [
     {
       tipo: "item",
@@ -159,6 +185,8 @@ export function elementosDeLista(ciudades: CiudadDelDia[]): ElementoDeLista[] {
       nombre: "Todas las ciudades",
       sigla: "Todas",
       resumen: resumenDe(ciudades),
+      meta: porcentajeDeMeta(metaDeCampania) === null ? null : metaDeCampania,
+      metaTexto: metaTexto(metaDeCampania, true),
     },
   ];
   // Se agrupa por la clave normalizada: «Paysandu» y «Paysandú» (o «artigas» y «Artigas») son un solo departamento.
@@ -190,6 +218,9 @@ export function elementosDeLista(ciudades: CiudadDelDia[]): ElementoDeLista[] {
         nombre: "Todo el departamento",
         sigla: "Dpto.",
         resumen: resumenDe(delGrupo),
+        // Sin meta propia: la base manda la de cada ciudad y la de la campaña, no la del departamento (tampoco en el canvas).
+        meta: null,
+        metaTexto: "",
       });
     }
     for (const ciudad of delGrupo) {
@@ -201,6 +232,8 @@ export function elementosDeLista(ciudades: CiudadDelDia[]): ElementoDeLista[] {
         nombre: ciudad.nombre,
         sigla: sigla(ciudad.nombre),
         resumen: resumenDe([ciudad]),
+        meta: porcentajeDeMeta(ciudad.meta) === null ? null : (ciudad.meta ?? null),
+        metaTexto: metaTexto(ciudad.meta),
       });
     }
   }

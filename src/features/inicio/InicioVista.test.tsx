@@ -82,7 +82,7 @@ describe("InicioVista · artboard 01 «Principal · 10:40 · Rivera elegida»", 
     expect(within(tabla()).getAllByRole("row")).toHaveLength(1 + 10);
   });
 
-  it("la lista de ciudades agrupada por departamento, con su resumen y sin «% de la meta» (sin dato en la base)", async () => {
+  it("la lista de ciudades agrupada por departamento, con su resumen y su «N% de la meta» (meta ciudad, #249; sin barra en el departamento)", async () => {
     await montar();
 
     const lista = screen.getByRole("heading", { name: "Ciudades" }).closest("section")!;
@@ -92,7 +92,8 @@ describe("InicioVista · artboard 01 «Principal · 10:40 · Rivera elegida»", 
       expect(within(lista).getByRole("button", { name: new RegExp(`^${nombre}`) })).toBeInTheDocument();
     }
     expect(within(lista).getByRole("button", { name: /^Rivera 7 de 10 en jornada/ })).toHaveTextContent("19,7 h");
-    expect(lista.textContent).not.toMatch(/de la meta/);
+    expect(within(lista).getByRole("button", { name: /^Rivera 7 de 10 en jornada/ })).toHaveTextContent("62% de la meta");
+    expect(within(lista).getByRole("button", { name: /^Todo el departamento/ })).not.toHaveTextContent("de la meta");
   });
 
   it("los pendientes de Rivera: el ticket (con «Validar» hacia Cuentas) y la colportora sin zona (con «Asignar zona»)", async () => {
