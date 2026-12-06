@@ -234,9 +234,9 @@ describe("ReporteHoras · datos límite de las ventas", () => {
     const celda = celdasDe(filaDe(/Ana/));
     expect(celda[3]).toContain("$U 592.592.592"); // 6 días de 98.765.432
     // cada columna de cifras tiene su ancho, y la tabla no baja de lo que necesitan (no se aprieta ni se corta)
-    expect(tabla().style.minWidth).toBe("664px");
+    expect(tabla().style.minWidth).toBe("544px");
     rerender(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} mostrarPorCobrar />);
-    expect(tabla().style.minWidth).toBe("780px");
+    expect(tabla().style.minWidth).toBe("624px");
   });
 
   it("textos largos: el nombre se recorta con puntos pero se lee entero", () => {

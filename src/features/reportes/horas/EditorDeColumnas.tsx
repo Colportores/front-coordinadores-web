@@ -118,18 +118,29 @@ export function EditorDeColumnas({
               <button
                 type="button"
                 aria-label={`Subir ${nombre}`}
-                disabled={i === 0}
-                onClick={() => mover(clave, -1)}
-                className="grid size-7 place-items-center rounded-control border border-grafico-neutro text-chico text-marca disabled:text-grafico-neutro focus-visible:outline-2 focus-visible:outline-acento"
+                // Sin `disabled`: la flecha de arriba de todo tiene el foco cuando una columna llega ahí y no se lo puede quitar.
+                aria-disabled={i === 0 || undefined}
+                onClick={() => {
+                  if (i > 0) mover(clave, -1);
+                }}
+                className={cn(
+                  "grid size-7 place-items-center rounded-control border border-grafico-neutro text-chico focus-visible:outline-2 focus-visible:outline-acento",
+                  i === 0 ? "cursor-not-allowed text-grafico-neutro" : "text-marca",
+                )}
               >
                 ↑
               </button>
               <button
                 type="button"
                 aria-label={`Bajar ${nombre}`}
-                disabled={i === orden.length - 1}
-                onClick={() => mover(clave, 1)}
-                className="grid size-7 place-items-center rounded-control border border-grafico-neutro text-chico text-marca disabled:text-grafico-neutro focus-visible:outline-2 focus-visible:outline-acento"
+                aria-disabled={i === orden.length - 1 || undefined}
+                onClick={() => {
+                  if (i < orden.length - 1) mover(clave, 1);
+                }}
+                className={cn(
+                  "grid size-7 place-items-center rounded-control border border-grafico-neutro text-chico focus-visible:outline-2 focus-visible:outline-acento",
+                  i === orden.length - 1 ? "cursor-not-allowed text-grafico-neutro" : "text-marca",
+                )}
               >
                 ↓
               </button>

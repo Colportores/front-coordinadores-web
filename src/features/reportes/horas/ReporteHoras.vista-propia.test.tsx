@@ -55,6 +55,13 @@ describe("K · 01 · las cifras nuevas como columnas de la tabla, para quien no 
     expect(screen.queryByText(/Vista tuya/)).not.toBeInTheDocument();
   });
 
+  it("las diez cifras entran sin desplazar a los lados a 1440 px con la lista de ciudades abierta (el panel mide unos 1074 px)", () => {
+    render(<ReporteHoras datos={datosDePruebaConEmbudo()} mostrarPorCobrar />);
+    expect(within(tabla()).getAllByRole("columnheader")).toHaveLength(11);
+    // jsdom no mide: la tabla no pide más ancho del que hay (32 · K · 01, opción C).
+    expect(parseInt(tabla().style.minWidth)).toBeLessThanOrEqual(1074);
+  });
+
   it("la fila de un colportor sin visitas dice 0 en las cantidades y «—» en los porcentajes, con la frase para el lector de pantalla", () => {
     vista();
     const celdas = within(within(tabla()).getByRole("rowheader", { name: /Beto Techera/ }).closest("tr")!).getAllByRole("cell");
@@ -180,8 +187,11 @@ describe("K · 06 · «✎ Editar columnas»", () => {
     await user.click(botonEditarColumnas());
     const panel = panelDeColumnas();
 
-    expect(within(panel).getByRole("button", { name: "Subir HORAS" })).toBeDisabled();
-    expect(within(panel).getByRole("button", { name: "Bajar MONTO" })).toBeDisabled();
+    // `aria-disabled` y no `disabled`: el foco no se pierde cuando una columna llega al borde.
+    expect(within(panel).getByRole("button", { name: "Subir HORAS" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(panel).getByRole("button", { name: "Bajar MONTO" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(within(panel).getByRole("button", { name: "Subir HORAS" }));
+    expect(encabezados().slice(1, 3)).toEqual(["HORAS", "VISITAS"]);
 
     await user.click(within(panel).getByRole("button", { name: "Subir % RECHAZO" }));
     await user.click(within(panel).getByRole("button", { name: "Subir % RECHAZO" }));

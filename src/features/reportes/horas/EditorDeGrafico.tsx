@@ -68,12 +68,15 @@ export function EditorDeGrafico({
   porCobrar,
   alCambiar,
   alSumar,
+  anclaje = "derecha",
   alQuitar,
   alCerrar,
 }: {
   grafico: GraficoElegido;
   porCobrar: boolean;
   alCambiar: (cambio: Partial<GraficoElegido>) => void;
+  /** De qué borde de la tarjeta cuelga: el de la primera tarjeta de la fila va por la izquierda (si no, se corta contra el borde del panel). */
+  anclaje?: "izquierda" | "derecha";
   /** Suma otro gráfico: solo cuando «+ Sumar un gráfico» no cabe en la fila de los gráficos. */
   alSumar?: () => void;
   alQuitar: () => void;
@@ -99,7 +102,7 @@ export function EditorDeGrafico({
           alCerrar();
         }
       }}
-      className="absolute top-8 right-0 z-30 flex w-[330px] max-w-[90vw] flex-col gap-3 rounded-tarjeta border border-grafico-neutro bg-superficie px-4 py-3.5 shadow-[0_14px_34px_rgba(14,26,43,0.2)] focus-visible:outline-2 focus-visible:outline-acento"
+      className={cn("absolute top-8 z-30 flex w-[330px] max-w-[90vw] flex-col gap-3 rounded-tarjeta border border-grafico-neutro bg-superficie px-4 py-3.5 shadow-[0_14px_34px_rgba(14,26,43,0.2)] focus-visible:outline-2 focus-visible:outline-acento", anclaje === "izquierda" ? "left-0" : "right-0")}
     >
       <div className="flex flex-col gap-[3px]">
         <h3 id={idDelTitulo} className="font-serif text-[16px] font-semibold text-tinta">
