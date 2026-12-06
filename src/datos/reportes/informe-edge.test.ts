@@ -54,6 +54,20 @@ describe("pedirInformePdf (issue #84)", () => {
     expect((llamadas[0].cuerpo as { campaniaId: string }).campaniaId).toBe(CAMPANIA);
   });
 
+  it("las columnas de la pantalla viajan en su orden para que el informe salga con las que se ven (vista 32 · K · 06)", async () => {
+    const { supabase, llamadas } = await conFuncion(() => pdf());
+    await pedirInformePdf(supabase, { ...PEDIDO, columnas: ["porcentajeRechazo", "visitas", "horas"] }, CAMPANIA);
+    expect(llamadas[0].cuerpo).toEqual({ campaniaId: CAMPANIA, ambito: { tipo: "ciudad", ciudadId: "rivera" }, granularidad: "semana", columnas: ["porcentajeRechazo", "visitas", "horas"] });
+  });
+
+  it("columnas que el navegador inventó (desconocidas, repetidas, vacías) no pasan: la función arma las suyas", async () => {
+    for (const columnas of [["horas", "horas"], ["no-existe"], [], ["horas", 3 as unknown as string]]) {
+      const { supabase, llamadas } = await conFuncion(() => pdf());
+      await pedirInformePdf(supabase, { ...PEDIDO, columnas }, CAMPANIA);
+      expect(Object.keys(llamadas[0].cuerpo as object).sort()).toEqual(["ambito", "campaniaId", "granularidad"]);
+    }
+  });
+
   it.each([
     [400, "pedido_invalido", "El pedido del informe no es válido. Volvé a abrir Reportes e intentá de nuevo."],
     [401, "sin_sesion", "Tu sesión terminó. Iniciá sesión de nuevo para descargar el informe PDF."],

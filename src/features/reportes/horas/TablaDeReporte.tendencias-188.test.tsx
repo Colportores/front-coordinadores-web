@@ -71,42 +71,52 @@ describe("TablaDeReporte · flechas verde y roja (#188)", () => {
 });
 
 describe("TablaDeReporte · ancho y cabecera (#188)", () => {
-  it("las columnas de cifras se reparten el ancho por igual y la primera se queda con una parte fija, no con todo lo que sobra", () => {
+  it("las columnas de cifras se reparten el ancho por igual y la primera se queda con una parte (nunca menos de su mínimo), no con todo lo que sobra", () => {
     const { container } = montar([fila("Semana 1", [])]);
 
     const cols = container.querySelectorAll("colgroup col");
     expect(cols).toHaveLength(1 + CLAVES.length);
-    expect((cols[0] as HTMLElement).style.width).toBe("24%");
-    for (const c of Array.from(cols).slice(1)) expect((c as HTMLElement).style.width).toBe("");
+    expect((cols[0] as HTMLElement).style.width).toBe("160px");
+    // Cada columna de cifras tiene al menos 80 px y el ancho de su palabra más larga: nunca se aprieta ni se corta.
+    const anchos = Array.from(cols).slice(1).map((c) => parseInt((c as HTMLElement).style.width));
+    expect(anchos.every((a) => a >= 80)).toBe(true);
     expect(container.querySelector("table")).toHaveClass("table-fixed", "w-full");
   });
 
-  it("cada encabezado va alineado a su cifra (mismo lugar reservado para la tendencia) y con un separador", () => {
+  it("cada encabezado va alineado a su cifra y con un separador; la tendencia va debajo de la cifra, no al lado (32 · K · 01)", () => {
     montar([fila("Semana 1", [SUBE])]);
 
     const encabezados = screen.getAllByRole("columnheader").slice(1);
     expect(encabezados.map((e) => e.textContent)).toEqual(ENCABEZADOS);
     for (const e of encabezados) {
       expect(e).toHaveClass("text-right", "border-l");
-      expect(e.querySelector("span[aria-hidden]")).toHaveClass("w-[46px]");
+      expect(e.querySelector("span[aria-hidden]")).toBeNull();
     }
-    // Las celdas de datos comparten el separador y el lugar de la tendencia.
+    // Las celdas de datos comparten el separador; la cifra y, debajo, la tendencia.
     const celdas = within(screen.getByRole("row", { name: /^Semana 1/ })).getAllByRole("cell");
     expect(celdas).toHaveLength(CLAVES.length);
-    for (const c of celdas) expect(c).toHaveClass("border-l");
+    for (const c of celdas) {
+      expect(c).toHaveClass("border-l");
+      expect(c.firstElementChild).toHaveClass("flex-col");
+    }
   });
 
-  it("ningún encabezado usa corte dentro de la palabra: si falta ancho, cede el lugar de la tendencia y no la palabra (#207)", () => {
+  it("la columna del colportor o del período queda fija al desplazar hacia el costado, y la tabla tiene un alto mínimo para que las tarjetas no la dejen sin filas", () => {
+    const { container } = montar([fila("Semana 1", [SUBE])]);
+
+    expect(screen.getAllByRole("columnheader")[0]).toHaveClass("sticky", "left-0");
+    expect(screen.getByRole("rowheader", { name: /Semana 1/ })).toHaveClass("sticky", "left-0", "bg-superficie");
+    expect(container.firstElementChild?.className).toMatch(/min-h-\[250px\]/);
+  });
+
+  it("ningún encabezado usa corte dentro de la palabra: la columna tiene ancho para la más larga y no hay tope que la apriete (#207)", () => {
     montar([fila("Semana 1", [])]);
 
     const encabezados = screen.getAllByRole("columnheader").slice(1);
     for (const e of encabezados) {
-      const texto = e.querySelector("span > span:not([aria-hidden])") as HTMLElement;
-      const lugar = e.querySelector("span[aria-hidden]") as HTMLElement;
+      const texto = e.querySelector("span") as HTMLElement;
       // Sin `wrap-anywhere`, `break-all` ni `break-words` (partían «PRESENTACIONE / S»), y sin tope de ancho que apriete la palabra.
       expect(texto.className).not.toMatch(/wrap-anywhere|break-all|break-words|overflow-wrap|\bmin-w-0\b|\btruncate\b|\bshrink/);
-      // El lugar de la tendencia se encoge hasta 0 antes que la palabra: es lo único que cede.
-      expect(lugar).toHaveClass("min-w-0", "shrink-[100]");
     }
     expect(screen.getByText("PRESENTACIONES")).toBeInTheDocument();
     expect(screen.getByText("DÍAS TRABAJADOS")).toBeInTheDocument(); // varias palabras: se parte en el espacio, no dentro de una

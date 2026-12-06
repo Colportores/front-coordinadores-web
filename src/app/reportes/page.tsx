@@ -1,4 +1,5 @@
 import { fuenteReportes } from "@/datos/reportes";
+import { SIN_PREFERENCIAS, type PreferenciasDeReporte } from "@/datos/reportes/preferencias";
 import { fuenteReportesSimulada } from "@/datos/reportes/simulado";
 import { SeccionHu } from "@/dev/SeccionHu";
 import { ReporteHoras } from "@/features/reportes/horas/ReporteHoras";
@@ -46,6 +47,14 @@ export default async function PestanaReportes() {
         </ContenidoPestana>
       );
     }
+    // Cómo ve Reportes este coordinador: si no se puede leer, se ve lo de todos y se avisa (Reportes no se cae por eso).
+    let preferencias: PreferenciasDeReporte = SIN_PREFERENCIAS;
+    let preferenciasSinLeer = false;
+    try {
+      preferencias = await fuenteReportes.obtenerPreferencias();
+    } catch {
+      preferenciasSinLeer = true;
+    }
     // Server action: el navegador pide el informe y el servidor se lo pide a la Edge Function con la sesión de la coordinadora.
     const { crearAccionesReportes } = await import("./acciones-servidor");
     const acciones = crearAccionesReportes();
@@ -53,7 +62,13 @@ export default async function PestanaReportes() {
     return (
       <ContenidoPestana titulo="Reportes" className="gap-0 overflow-hidden p-0">
         <SeccionHu hu="HU-REP-001" className="flex min-h-0 flex-1 flex-col">
-          <ReporteHoras datos={horas} descargarInforme={acciones.descargarInforme} />
+          <ReporteHoras
+            datos={horas}
+            descargarInforme={acciones.descargarInforme}
+            preferencias={preferencias}
+            guardarPreferencias={acciones.guardarPreferencias}
+            preferenciasSinLeer={preferenciasSinLeer}
+          />
         </SeccionHu>
       </ContenidoPestana>
     );

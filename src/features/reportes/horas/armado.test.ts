@@ -4,7 +4,7 @@ import { crearHorasSimuladas } from "@/datos/reportes/simulado";
 
 import { AMBITO_TODAS, construirLista, construirRiel, resolverAmbito, abreviarCiudad } from "./ambito";
 import { armarReporte, textoSinDatosDesde } from "./armado";
-import type { MedidaMostrada } from "./calculo";
+import type { ColumnaDeReporte as MedidaMostrada } from "./calculo";
 import { datosDePrueba } from "./datos-de-prueba";
 import type { FilaDeTabla } from "./TablaDeReporte";
 
@@ -204,7 +204,18 @@ describe("datos de ejemplo del diseño", () => {
   it("no incluye nada de clientes ni de contacto: solo ciudades, colportores, horas, acompañadas y cifras de ventas", () => {
     const claves = new Set(sim.ciudades.flatMap((c) => c.colportores.flatMap((p) => Object.keys(p))));
     // `cuentaDadaDeBaja` (#242) es solo cuándo y quién (PROPIA o ADMIN): ningún dato de la persona.
-    expect([...claves].sort()).toEqual(["acompaniadasPorDia", "cuentaDadaDeBaja", "horasPorDia", "id", "nombre", "sinDatosDesde", "ventasPorDia"]);
+    expect([...claves].sort()).toEqual([
+      "acompaniadasPorDia",
+      "cuentaDadaDeBaja",
+      "embudoPorDia",
+      "embudoPorMes",
+      "embudoPorSemana",
+      "horasPorDia",
+      "id",
+      "nombre",
+      "sinDatosDesde",
+      "ventasPorDia",
+    ]);
     const delDia = new Set(
       sim.ciudades.flatMap((c) => c.colportores.flatMap((p) => Object.values(p.ventasPorDia).flatMap((d) => Object.keys(d)))),
     );

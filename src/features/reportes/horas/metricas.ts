@@ -1,6 +1,10 @@
+import type { EmbudoDelPeriodo } from "@/datos/reportes/contrato";
 import {
   CIFRA_SIN_DATOS,
   cifraDeDias,
+  embudoDelPeriodo,
+  esPorcentajeDeCasas,
+  porcentajeDeCasas,
   porCobrarDe,
   serieDeColportor,
   serieSuma,
@@ -10,6 +14,7 @@ import {
   type Cifra,
   type ColumnaDeReporte,
   type DiasDeColportor,
+  type Granularidad,
   type Medida,
   type Tendencia,
 } from "./calculo";
@@ -35,17 +40,32 @@ export interface DefinicionDeCifra {
   nombre: string;
 }
 
-const TODAS_LAS_CIFRAS: DefinicionDeCifra[] = [
+const CIFRAS_DEL_DISENO: DefinicionDeCifra[] = [
   { clave: "horas", columna: "HORAS", tarjeta: { etiqueta: "HORAS", nombre: "Horas" }, nombre: "horas" },
+  { clave: "visitas", columna: "VISITAS", tarjeta: { etiqueta: "VISITAS", nombre: "Visitas" }, nombre: "visitas" },
+  { clave: "casas", columna: "CASAS", tarjeta: { etiqueta: "CASAS", nombre: "Casas visitadas" }, nombre: "casas" },
   { clave: "presentaciones", columna: "PRESENTACIONES", tarjeta: { etiqueta: "PRESENTACIONES", nombre: "Presentaciones" }, nombre: "presentaciones" },
+  { clave: "porcentajeRechazo", columna: "% RECHAZO", tarjeta: { etiqueta: "% RECHAZO", nombre: "% de rechazo" }, nombre: "% de rechazo" },
+  { clave: "porcentajeNoContesta", columna: "% NO CONTESTA", tarjeta: { etiqueta: "% NO CONTESTA", nombre: "% de «no contesta»" }, nombre: "% de «no contesta»" },
   { clave: "ventas", columna: "VENTAS", tarjeta: { etiqueta: "VENTAS", nombre: "Ventas" }, nombre: "ventas" },
-  { clave: "monto", columna: "MONTO", tarjeta: null, nombre: "monto" },
+  { clave: "bonificables", columna: "BONIFICABLES", tarjeta: { etiqueta: "BONIFICABLES", nombre: "Libros bonificables" }, nombre: "libros bonificables" },
+  { clave: "monto", columna: "MONTO", tarjeta: { etiqueta: "MONTO", nombre: "Monto" }, nombre: "monto" },
   { clave: "porCobrar", columna: "% POR COBRAR", tarjeta: { etiqueta: "% POR COBRAR", nombre: "% por cobrar" }, nombre: "% por cobrar" },
 ];
 
+/** Las cifras de Días, Semanas y Meses, en el orden del embudo del diseño (vista 32 · K · 01): las columnas de todos. */
+export const COLUMNAS_DE_TODOS: readonly ColumnaDeReporte[] = CIFRAS_DEL_DISENO.map((c) => c.clave);
+
 /** Las cifras que la vista muestra, en el orden del diseño. */
 export function cifrasVisibles(porCobrar: boolean): DefinicionDeCifra[] {
-  return TODAS_LAS_CIFRAS.filter((c) => c.clave !== "porCobrar" || porCobrar);
+  return CIFRAS_DEL_DISENO.filter((c) => c.clave !== "porCobrar" || porCobrar);
+}
+
+/** La definición de una cifra de Días, Semanas y Meses (todas las que el panel conoce, menos las tres del rango libre). */
+export function definicionDe(clave: ColumnaDeReporte): DefinicionDeCifra {
+  const cifra = [...CIFRAS_DEL_DISENO, ...CIFRAS_DEL_RANGO].find((c) => c.clave === clave);
+  if (!cifra) throw new Error(`Cifra desconocida: ${clave}`);
+  return cifra;
 }
 
 /** «horas», «horas y presentaciones», «horas, presentaciones y ventas». */
@@ -64,7 +84,11 @@ const CIFRAS_DEL_RANGO: DefinicionDeCifra[] = [
   { clave: "diasTrabajados", columna: "DÍAS TRABAJADOS", tarjeta: null, nombre: "días trabajados" },
   { clave: "promedio", columna: "PROMEDIO POR DÍA", tarjeta: { etiqueta: "PROMEDIO POR DÍA", nombre: "Promedio por día trabajado" }, nombre: "promedio por día trabajado" },
   { clave: "acompaniadas", columna: "CON ACOMPAÑAMIENTO", tarjeta: { etiqueta: "JORNADAS CON ACOMPAÑAMIENTO", nombre: "Jornadas con acompañamiento" }, nombre: "jornadas con acompañamiento" },
-  ...TODAS_LAS_CIFRAS.filter((c) => c.clave !== "horas"),
+  // Las de ventas de siempre. Las del embudo (visitas, casas, porcentajes, bonificables) no están en el rango libre: las casas y los
+  // porcentajes no se arman sumando días, y el diseño (32 · K) las dibuja en Días, Semanas y Meses. El monto va con las ventas.
+  ...CIFRAS_DEL_DISENO.filter((c) => ["presentaciones", "ventas", "monto", "porCobrar"].includes(c.clave)).map((c) =>
+    c.clave === "monto" ? { ...c, tarjeta: null } : c,
+  ),
 ];
 
 /** Las cifras que muestra el rango libre, en orden: las del reporte de horas primero. */
@@ -76,7 +100,7 @@ export function cifrasDelRango(porCobrar: boolean): DefinicionDeCifra[] {
 export type Agregadores = Record<ColumnaDeReporte, Agregar>;
 
 /** Los agregadores de un colportor, o de varios juntos (la suma de lo que cada uno tenga en cada día). */
-export function agregadoresDe(colportores: DiasDeColportor[]): Agregadores {
+export function agregadoresDe(colportores: DiasDeColportor[], granularidad?: Granularidad): Agregadores {
   const suma = (medida: Medida): Agregar => {
     const serie = serieSuma(colportores.map((c) => serieDeColportor(c, medida)));
     return (dias) => cifraDeDias(serie, dias);
@@ -84,6 +108,32 @@ export function agregadoresDe(colportores: DiasDeColportor[]): Agregadores {
   const monto = suma("monto");
   const cobrado = suma("cobrado");
   const horas = suma("horas");
+  // Las casas y los rechazos de un período son los que la base contó para ese período (y no la suma de sus días): de un colportor
+  // se suman entre colportores. Sin granularidad (el rango libre) o de un tramo del período no se saben: sin datos.
+  const delEmbudo =
+    (campo: keyof EmbudoDelPeriodo): Agregar =>
+    (dias, parcial) => {
+      let cuenta = 0;
+      let hayDatos = false;
+      for (const colportor of colportores) {
+        const embudo = embudoDelPeriodo(colportor, granularidad, dias, parcial);
+        if (!embudo) continue;
+        cuenta += embudo[campo];
+        hayDatos = true;
+      }
+      return hayDatos ? { valor: cuenta, hayDatos } : CIFRA_SIN_DATOS;
+    };
+  // Las visitas y los bonificables sí se suman entre días: si la base no trajo el período entero (o es un tramo de un mes en curso),
+  // se suman los días que haya.
+  const delPeriodoOSumaDeDias =
+    (campo: "visitas" | "bonificables", sumaDeDias: Agregar): Agregar =>
+    (dias, parcial) => {
+      const delPeriodo = delEmbudo(campo)(dias, parcial);
+      return delPeriodo.hayDatos ? delPeriodo : sumaDeDias(dias);
+    };
+  const casas = delEmbudo("casas");
+  const rechazadas = delEmbudo("rechazadas");
+  const noContestan = delEmbudo("noContestan");
   // Los días trabajados son los días con horas de cada colportor sumados: dos colportores el mismo día son dos.
   const diasTrabajados: Agregar = (dias) => {
     let cuenta = 0;
@@ -113,8 +163,14 @@ export function agregadoresDe(colportores: DiasDeColportor[]): Agregadores {
       return total.hayDatos && trabajados.hayDatos ? { valor: total.valor / trabajados.valor, hayDatos: true } : CIFRA_SIN_DATOS;
     },
     acompaniadas,
+    visitas: delPeriodoOSumaDeDias("visitas", suma("visitas")),
+    casas,
+    // Los porcentajes se calculan con las casas del período, nunca promediando los de cada colportor.
+    porcentajeRechazo: (dias, parcial) => porcentajeDeCasas(rechazadas(dias, parcial), casas(dias, parcial)),
+    porcentajeNoContesta: (dias, parcial) => porcentajeDeCasas(noContestan(dias, parcial), casas(dias, parcial)),
     presentaciones: suma("presentaciones"),
     ventas: suma("ventas"),
+    bonificables: delPeriodoOSumaDeDias("bonificables", suma("bonificables")),
     monto,
     // No es una suma de días: se calcula con el monto y lo cobrado de todo el período.
     porCobrar: (dias) => porCobrarDe(monto(dias), cobrado(dias)),
@@ -123,5 +179,7 @@ export function agregadoresDe(colportores: DiasDeColportor[]): Agregadores {
 
 /** Tendencia de una cifra contra el período anterior: en porcentaje, salvo el % por cobrar, que se dice en puntos. */
 export function tendenciaDeCifra(clave: ColumnaDeReporte, actual: Cifra, base: Cifra | null): Tendencia | null {
-  return clave === "porCobrar" ? tendenciaEnPuntos(actual, base) : tendenciaDe(actual, base);
+  if (clave === "porCobrar") return tendenciaEnPuntos(actual, base);
+  if (esPorcentajeDeCasas(clave)) return tendenciaEnPuntos(actual, base, clave === "porcentajeRechazo" ? "de rechazo" : "de «no contesta»");
+  return tendenciaDe(actual, base);
 }

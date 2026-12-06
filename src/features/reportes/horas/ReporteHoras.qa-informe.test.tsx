@@ -9,7 +9,7 @@ import { MENSAJE_SESION_VENCIDA } from "@/lib/mensajes";
 import type * as descargas from "../exportar/descargar";
 import { descargarArchivo, descargarBytes } from "../exportar/descargar";
 import { MOTIVO_COLPORTORES_ELEGIDOS, MOTIVO_RANGO } from "../exportar/useExportacion";
-import { datosDePruebaConVentas } from "./datos-de-prueba";
+import { datosDePruebaConVentas, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 // QA del «Informe PDF» baja el archivo de la Edge Function (issue #84, PR #166): casos límite que los tests del PR no cubren.
@@ -25,7 +25,7 @@ const informe = vi.fn<DescargarInforme>();
 const PDF_BASE64 = Buffer.from("%PDF-1.7 informe de prueba").toString("base64");
 const SIN_CONEXION = "Necesitás conexión para descargar el informe PDF.";
 
-const vista = () => render(<ReporteHoras datos={datosDePruebaConVentas()} descargarInforme={informe} />);
+const vista = () => render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} descargarInforme={informe} />);
 const botonPdf = () => screen.getByRole("button", { name: /Informe PDF|Preparando informe/ });
 const botonCsv = () => screen.getByRole("button", { name: /Datos CSV|Generando datos/ });
 const estaApagado = (boton: HTMLElement) => boton.getAttribute("aria-disabled") === "true";

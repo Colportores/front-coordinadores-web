@@ -10,7 +10,7 @@ import { crearHorasSimuladas } from "@/datos/reportes/simulado";
 import type * as descargas from "../exportar/descargar";
 import { descargarArchivo, descargarBytes } from "../exportar/descargar";
 import { MOTIVO_COLPORTORES_ELEGIDOS, MOTIVO_RANGO, TOPE_DEL_INFORME_MS } from "../exportar/useExportacion";
-import { colportor, datosDePrueba, datosDePruebaConVentas, horasConstantes } from "./datos-de-prueba";
+import { colportor, datosDePrueba, datosDePruebaConVentas, horasConstantes, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 // El navegador (bajar un archivo) se reemplaza; lo que se arma para eso se prueba entero.
@@ -27,7 +27,7 @@ const PDF_DE_PRUEBA = "%PDF-1.7 informe de prueba";
 const PDF_BASE64 = Buffer.from(PDF_DE_PRUEBA).toString("base64");
 const NOMBRE_DEL_PDF = "reportes-todas-las-ciudades-semanas-2026-10-21.pdf";
 const SIN_CONEXION = "Necesitás conexión para descargar el informe PDF.";
-const vista = (datos: DatosHoras = datosDePruebaConVentas()) => render(<ReporteHoras datos={datos} descargarInforme={informe} />);
+const vista = (datos: DatosHoras = datosDePruebaConVentas()) => render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} descargarInforme={informe} />);
 
 const botonPdf = () => screen.getByRole("button", { name: /Informe PDF|Preparando informe/ });
 const botonCsv = () => screen.getByRole("button", { name: /Datos CSV|Generando datos/ });
@@ -178,7 +178,7 @@ describe("ReporteHoras · Informe PDF (HU-REP-005, issue #84: lo arma el servido
     await user.click(botonPdf());
 
     expect(informe).toHaveBeenCalledTimes(1);
-    expect(pedidoDe()).toEqual({ ambito: { tipo: "ciudad", ciudadId: "artigas" }, granularidad: "mes" });
+    expect(pedidoDe()).toEqual({ ambito: { tipo: "ciudad", ciudadId: "artigas" }, granularidad: "mes", columnas: ["horas", "presentaciones", "ventas", "monto"] });
     expect(bajarBytes).toHaveBeenCalledTimes(1);
     const [nombre, contenido, tipo] = bajarBytes.mock.calls[0];
     expect(nombre).toBe("reportes-artigas-meses-2026-10-21.pdf");
@@ -208,9 +208,9 @@ describe("ReporteHoras · Informe PDF (HU-REP-005, issue #84: lo arma el servido
     await user.click(screen.getByRole("button", { name: "Días" }));
     await user.click(botonPdf());
 
-    expect(pedidoDe(0)).toEqual({ ambito: { tipo: "todas" }, granularidad: "semana" });
-    expect(pedidoDe(1)).toEqual({ ambito: { tipo: "ciudad", ciudadId: "rivera" }, granularidad: "semana" });
-    expect(pedidoDe(2)).toEqual({ ambito: { tipo: "colportor", colportorId: "ana" }, granularidad: "dia" });
+    expect(pedidoDe(0)).toEqual({ ambito: { tipo: "todas" }, granularidad: "semana", columnas: ["horas", "presentaciones", "ventas", "monto"] });
+    expect(pedidoDe(1)).toEqual({ ambito: { tipo: "ciudad", ciudadId: "rivera" }, granularidad: "semana", columnas: ["horas", "presentaciones", "ventas", "monto"] });
+    expect(pedidoDe(2)).toEqual({ ambito: { tipo: "colportor", colportorId: "ana" }, granularidad: "dia", columnas: ["horas", "presentaciones", "ventas", "monto"] });
   });
 
   it("mientras se prepara, el botón lo dice y los dos quedan sin acción, sin perder el foco", async () => {
@@ -359,7 +359,7 @@ describe("ReporteHoras · Informe PDF (HU-REP-005, issue #84: lo arma el servido
     await user.click(screen.getByRole("button", { name: "Días" }));
     await act(async () => servidor.resolver());
 
-    expect(pedidoDe()).toEqual({ ambito: { tipo: "todas" }, granularidad: "semana" });
+    expect(pedidoDe()).toEqual({ ambito: { tipo: "todas" }, granularidad: "semana", columnas: ["horas", "presentaciones", "ventas", "monto"] });
     expect(bajarBytes.mock.calls[0][0]).toBe(NOMBRE_DEL_PDF);
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(estaApagado(botonPdf())).toBe(false);
@@ -487,7 +487,7 @@ describe("ReporteHoras · Informe PDF que el servidor todavía no arma (issue #8
 
   it("sin servidor detrás (sitio de prueba) el informe no se inventa: avisa y no baja nada", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(botonPdf());
     expect(screen.getByRole("alert")).toHaveTextContent("lo arma el servidor del panel");
     expect(bajarBytes).not.toHaveBeenCalled();
@@ -572,7 +572,7 @@ describe("ReporteHoras · exportar con datos límite", () => {
 
     expect(bajar.mock.calls[0][1].split("\r\n")).toHaveLength(502); // encabezado + 500 + línea final vacía
     // El informe lo arma el servidor con las mismas cuentas: el panel le pide el mismo ámbito, sin mandarle los 500 nombres.
-    expect(informe).toHaveBeenCalledWith({ ambito: { tipo: "ciudad", ciudadId: "rivera" }, granularidad: "semana" });
+    expect(informe).toHaveBeenCalledWith({ ambito: { tipo: "ciudad", ciudadId: "rivera" }, granularidad: "semana", columnas: ["horas", "presentaciones", "ventas", "monto"] });
     expect(bajar).toHaveBeenCalledTimes(1);
     expect(bajarBytes).toHaveBeenCalledTimes(1);
   }, 30_000);

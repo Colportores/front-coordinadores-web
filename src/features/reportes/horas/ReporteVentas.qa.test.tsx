@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ColportorHoras, DatosHoras } from "@/datos/reportes/contrato";
 
-import { colportor, datosDePruebaConVentas, horasConstantes, ventasConstantes } from "./datos-de-prueba";
+import { colportor, datosDePruebaConVentas, horasConstantes, ventasConstantes, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 /**
@@ -34,7 +34,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("QA #61 · accesibilidad de la tabla", () => {
   it("QA #61: el área de la tabla que se desplaza tiene tabindex, rol y nombre (axe scrollable-region-focusable, A/AA)", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     const area = tabla().parentElement as HTMLElement;
     // axe en el navegador marca esta región con la tabla larga (25 colportores): el lector de teclado la alcanza solo en Chromium
     expect(area).toHaveAttribute("tabindex", "0");
@@ -47,7 +47,7 @@ describe("QA #61 · datos límite", () => {
     const user = userEvent.setup();
     const horas = horasConstantes("2026-10-05", "2026-10-05", 3);
     const ventas = ventasConstantes("2026-10-05", "2026-10-05", DIA);
-    render(<ReporteHoras datos={campania([colportor("a", "Ana", horas, null, ventas)], { hoy: "2026-10-05" })} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={campania([colportor("a", "Ana", horas, null, ventas)], { hoy: "2026-10-05" })} />);
 
     for (const nombre of ["HORAS", "PRESENTACIONES", "VENTAS"]) {
       const t = tarjeta(nombre);
@@ -64,7 +64,7 @@ describe("QA #61 · datos límite", () => {
   it("un colportor con horas pero sin ningún registro de ventas junto a otro con ventas: la ciudad suma lo que hay y su fila lleva guiones", () => {
     const horas = horasConstantes("2026-10-05", "2026-10-21", 6);
     const conVentas = ventasConstantes("2026-10-05", "2026-10-21", DIA);
-    render(<ReporteHoras datos={campania([colportor("a", "Ana", horas, null, conVentas), colportor("b", "Beto", horas, null, {})])} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={campania([colportor("a", "Ana", horas, null, conVentas), colportor("b", "Beto", horas, null, {})])} />);
 
     expect(within(tarjeta("VENTAS")).getByText("Campaña: 30 · $U 22.500")).toBeInTheDocument(); // solo Ana: 15 días hábiles × 2
     expect(celdasDe(filaDe(/Beto/)).slice(1)).toEqual(["— sin datos", "— sin datos", "— sin datos"]);
@@ -77,7 +77,7 @@ describe("QA #61 · datos límite", () => {
     const horas = horasConstantes("2026-10-05", "2026-10-21", 6);
     const datos = campania([colportor("a", "Ana", horas, null, ventasConstantes("2026-10-05", "2026-10-21", DIA))]);
     datos.ciudades.push({ id: "art", nombre: "Artigas", departamento: "Artigas", colportores: [] });
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
 
     await user.click(within(lista()).getByRole("button", { name: /^Artigas/ }));
     expect(screen.getByRole("heading", { name: "Artigas", level: 2 })).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe("QA #61 · datos límite", () => {
   });
 
   it("una campaña sin ciudades se dibuja con los avisos, sin tirar la página", () => {
-    render(<ReporteHoras datos={{ inicioCampania: "2026-10-05", finCampania: null, hoy: "2026-10-21", ciudades: [] }} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={{ inicioCampania: "2026-10-05", finCampania: null, hoy: "2026-10-21", ciudades: [] }} />);
     expect(screen.getByRole("heading", { name: "Todas las ciudades", level: 2 })).toBeInTheDocument();
     expect(screen.getByText("Todavía no hay colportores para mostrar acá.")).toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe("QA #61 · datos límite", () => {
       departamento: "Artigas",
       colportores: [colportor("art-1", "Juan Pérez", horas, null, grande)],
     });
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
 
     await user.click(within(lista()).getByRole("button", { name: /^Artigas/ }));
     await user.click(within(lista()).getByRole("button", { name: /Juan Pérez/ }));
@@ -116,7 +116,7 @@ describe("QA #61 · datos límite", () => {
     const user = userEvent.setup();
     const nombre = `Ana 😀🙏 ${"Ñ".repeat(200)}`;
     const horas = horasConstantes("2026-10-05", "2026-10-21", 6);
-    render(<ReporteHoras datos={campania([colportor("a", nombre, horas, null, ventasConstantes("2026-10-05", "2026-10-21", DIA))])} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={campania([colportor("a", nombre, horas, null, ventasConstantes("2026-10-05", "2026-10-21", DIA))])} />);
 
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByTitle(nombre));
@@ -128,7 +128,7 @@ describe("QA #61 · datos límite", () => {
   it("recorrer todas las vistas no escribe nada en la consola (ni avisos de React ni datos de nadie)", async () => {
     const espias = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} mostrarPorCobrar />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} mostrarPorCobrar />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     for (const p of ["Días", "Meses", "Semanas"]) await user.click(screen.getByRole("button", { name: p }));
     await user.click(within(lista()).getByRole("button", { name: /Ana Silva/ }));
@@ -144,7 +144,7 @@ describe("QA #61 · campaña terminada", () => {
     // La campaña terminó el martes 20/10; hoy es miércoles 21/10. Nada se está registrando, pero S3 sigue «en curso».
     const horas = horasConstantes("2026-10-05", "2026-10-20", 6);
     const ventas = ventasConstantes("2026-10-05", "2026-10-20", DIA);
-    render(<ReporteHoras datos={campania([colportor("a", "Ana", horas, null, ventas)], { finCampania: "2026-10-20" })} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={campania([colportor("a", "Ana", horas, null, ventas)], { finCampania: "2026-10-20" })} />);
     expect(within(tarjeta("VENTAS")).getByText("S3 · contra S2")).toBeInTheDocument();
   });
 });
