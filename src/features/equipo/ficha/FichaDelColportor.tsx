@@ -231,15 +231,18 @@ function Hero({
   titulo,
   texto,
   accion,
+  rol,
 }: {
   simbolo: string;
   tono: "marca" | "peligro";
   titulo: string;
   texto: string;
   accion?: ReactNode;
+  /** El error se anuncia (`alert`, como el de Inicio). */
+  rol?: "alert";
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-tarjeta border border-borde bg-superficie p-10 text-center">
+    <div role={rol} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-tarjeta border border-borde bg-superficie p-10 text-center">
       <span
         aria-hidden
         className={cn(
@@ -426,6 +429,11 @@ export function FichaDelColportor({
     acciones,
   );
   const titulo = useRef<HTMLHeadingElement>(null);
+  // «Reintentar» se desmonta al tocarlo: el foco pasa al título (con el nombre) y no cae al <body>.
+  const alReintentar = () => {
+    titulo.current?.focus();
+    reintentar();
+  };
   const lista = carga.tipo === "listo" && ficha !== null;
   const nombre = ficha?.nombre ?? colportor.nombre;
   const chips = ficha
@@ -498,6 +506,7 @@ export function FichaDelColportor({
       {carga.tipo === "error" && (
         <Hero
           simbolo="!"
+          rol="alert"
           tono="peligro"
           titulo={`No pudimos traer la ficha de ${primero}`}
           texto={
@@ -508,7 +517,7 @@ export function FichaDelColportor({
           accion={
             <button
               type="button"
-              onClick={reintentar}
+              onClick={alReintentar}
               className={cn(CLASE_PRIMARIO, "cursor-pointer")}
             >
               Reintentar

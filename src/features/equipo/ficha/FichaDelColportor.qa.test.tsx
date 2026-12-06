@@ -56,7 +56,7 @@ describe("QA #82 · tamaños: «Últimas jornadas» / «Por semana» en el ancho
    */
   const PIDE_EL_CONTENIDO: Record<string, number> = { "Últimas jornadas": 565, "Por semana": 512 };
 
-  it.skip.each([
+  it.each([
     ["Esta semana", "Últimas jornadas"],
     ["Campaña", "Por semana"],
   ])(
@@ -95,7 +95,7 @@ describe("QA #82 · «Reintentar» y el error de la ficha, con teclado y lector 
     expect(a.obtenerFicha).toHaveBeenCalledTimes(2);
   });
 
-  it.skip("QA #82: tras «Reintentar» el foco no se pierde en el <body>: queda en la ficha (título o contenido nuevo)", async () => {
+  it("QA #82: tras «Reintentar» el foco no se pierde en el <body>: queda en la ficha (título o contenido nuevo)", async () => {
     // En Chromium: Reintentar (Enter o clic) desmonta el botón y `document.activeElement` pasa a <body>; quien navega con teclado vuelve
     // a empezar desde la barra de arriba. Lo mismo si el reintento vuelve a fallar.
     const a = acciones([{ ok: false, causa: "sin-conexion" }, { ok: true, ficha: await fichaDe("Lucía Fernández") }]);
@@ -108,7 +108,7 @@ describe("QA #82 · «Reintentar» y el error de la ficha, con teclado y lector 
     expect(container.contains(document.activeElement)).toBe(true);
   });
 
-  it.skip("QA #82: si «Reintentar» vuelve a fallar, el foco queda en la ficha (en el aviso o en «Reintentar»), no en el <body>", async () => {
+  it("QA #82: si «Reintentar» vuelve a fallar, el foco queda en la ficha (en el aviso o en «Reintentar»), no en el <body>", async () => {
     const a = acciones([{ ok: false, causa: "sin-conexion" }]);
     const { container } = abrir(a);
     const usuario = userEvent.setup();
@@ -118,7 +118,7 @@ describe("QA #82 · «Reintentar» y el error de la ficha, con teclado y lector 
     expect(container.contains(document.activeElement)).toBe(true);
   });
 
-  it.skip("QA #82: el error al cargar se anuncia (role=alert, como el de Inicio): el foco va al título con el nombre y el mensaje no se lee solo", async () => {
+  it("QA #82: el error al cargar se anuncia (role=alert, como el de Inicio): el foco va al título con el nombre y el mensaje no se lee solo", async () => {
     abrir(acciones([{ ok: false, causa: "error" }]));
     const aviso = await screen.findByRole("alert");
 

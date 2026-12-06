@@ -64,7 +64,8 @@ export function TablaDeActividad({
         tabIndex={0}
         className="min-h-0 flex-1 overflow-auto focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none"
       >
-        <table className="w-full table-fixed border-collapse">
+        {/* Con menos de 570 px el contenido se recortaba (a 1280 px sobraban 302): el recuadro se desplaza en vez de pisar las columnas. */}
+        <table className="w-full min-w-[570px] table-fixed border-collapse">
           <caption className="sr-only">
             {titulo}: horas, casas, presentaciones, ventas y monto
           </caption>
