@@ -41,7 +41,7 @@ describe("QA #254 · «CASAS VISITADAS» dice la verdad (decisión del orquestad
     expect(kpis[0].nota).toMatch(/^contra S\d+ · 212 casas en su zona$/);
   });
 
-  it.skip("QA #254: «Campaña» dice «de 212 casas en su zona» (el «N de M» que la decisión del 06/12 quitó); falta «N casas visitadas · M en su zona»", async () => {
+  it("«Campaña» no dice «N de M»: dice «casas visitadas · M en su zona» (decisión del 06/12)", async () => {
     const ficha = await fichaDe("col-lucia-fernandez", "Lucía Fernández");
     const kpis = kpisDe(
       "campania",
@@ -54,7 +54,7 @@ describe("QA #254 · «CASAS VISITADAS» dice la verdad (decisión del orquestad
     expect(casas.nota).toMatch(/212 en su zona/);
   });
 
-  it.skip("QA #254: con más casas visitadas que casas en su zona (visitó fuera de su zona) «Campaña» no puede decir «250 de 212»", async () => {
+  it("con más casas visitadas que casas en su zona (visitó fuera de su zona) «Campaña» no dice «250 de 212»", async () => {
     const ficha = await fichaDe("col-lucia-fernandez", "Lucía Fernández");
     const kpis = kpisDe(
       "campania",
