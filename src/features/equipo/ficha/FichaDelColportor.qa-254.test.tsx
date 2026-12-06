@@ -199,7 +199,7 @@ describe("QA #254 · la dirección de la ficha (`?ficha=<id>`) — casos límite
     await waitFor(() => expect(abierta()).toBe("ninguna"));
   });
 
-  it("QA #254: con la ficha abierta, tocar «Equipo»/«Inicio» del menú (misma ruta, sin `?ficha`) y después «‹ Volver» deja la ficha abierta: el «atrás» cae en la entrada con `?ficha` y la reabre", async () => {
+  it("con la ficha abierta, tocar «Equipo»/«Inicio» del menú (misma ruta, sin `?ficha`) y después «‹ Volver» la cierra a la primera", async () => {
     window.history.replaceState(null, "", "/equipo");
     const usuario = userEvent.setup();
     render(<Prueba />);
