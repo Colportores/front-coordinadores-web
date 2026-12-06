@@ -37,15 +37,19 @@ export function crearAccionesReportes(): AccionesReportes {
     },
     async guardarPreferencias(preferencias: PreferenciasDeReporte) {
       "use server";
-      // Lo que llega del navegador no se toma por válido: la misma lista que la base, y solo las dos listas (nunca otra clave).
-      if (errorDePreferencias(preferencias?.columnas, preferencias?.graficos) !== null) {
+      // Lo que llega del navegador no se toma por válido: la misma lista que la base, y solo las tres claves (nunca otra).
+      if (errorDePreferencias(preferencias?.columnas, preferencias?.graficos, preferencias?.mostrarPromedio) !== null) {
         return {
           ok: false as const,
           causa: "rechazado" as const,
           mensaje: "Esa elección de columnas o gráficos no se puede guardar. Tocá «Restablecer» y elegí de nuevo.",
         };
       }
-      return fuenteReportes.guardarPreferencias({ columnas: preferencias.columnas, graficos: preferencias.graficos });
+      return fuenteReportes.guardarPreferencias({
+        columnas: preferencias.columnas,
+        graficos: preferencias.graficos,
+        mostrarPromedio: preferencias.mostrarPromedio,
+      });
     },
   };
 }

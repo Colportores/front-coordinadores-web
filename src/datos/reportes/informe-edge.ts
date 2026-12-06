@@ -56,7 +56,7 @@ export async function pedirInformePdf(
         granularidad: pedido.granularidad,
         // Las columnas de la pantalla, en su orden: el informe sale con las que se ven (solo si la vista las mandó).
         // Lo que llega del navegador solo pasa si es una lista de columnas conocidas, sin repetir (la función lo vuelve a validar).
-        ...(pedido.columnas && pedido.columnas.length > 0 && errorDePreferencias(pedido.columnas, []) === null ? { columnas: pedido.columnas } : {}),
+        ...(pedido.columnas && pedido.columnas.length > 0 && errorDePreferencias(pedido.columnas, [], false) === null ? { columnas: pedido.columnas } : {}),
       },
     });
     if (error) {

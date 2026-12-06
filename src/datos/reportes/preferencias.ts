@@ -40,13 +40,20 @@ export interface GraficoElegido {
   periodo: PeriodoDeGrafico;
 }
 
-/** `columnas` y `graficos` vacíos = las columnas y los gráficos de todos (quien nunca cambió nada). */
+/**
+ * Lo que guarda la base por coordinador (backend-supabase 0212 y 0223):
+ * - `columnas` vacío = las columnas de todos;
+ * - `graficos` `null` = sin elegir (los gráficos de todos); `[]` = ninguno (solo la tabla); una lista = esos;
+ * - `mostrarPromedio` = el interruptor «Mostrar promedio del grupo» (vista 32 · K · 02, «La elección se recuerda»).
+ */
 export interface PreferenciasDeReporte {
   columnas: ClaveDeCifra[];
-  graficos: GraficoElegido[];
+  graficos: GraficoElegido[] | null;
+  mostrarPromedio: boolean;
 }
 
-export const SIN_PREFERENCIAS: PreferenciasDeReporte = { columnas: [], graficos: [] };
+/** Quien nunca cambió nada, y lo que deja «Restablecer»: `[]`, `null` y `false`. */
+export const SIN_PREFERENCIAS: PreferenciasDeReporte = { columnas: [], graficos: null, mostrarPromedio: false };
 
 export function esCifraConocida(valor: unknown): valor is ClaveDeCifra {
   return typeof valor === "string" && (CIFRAS_CONOCIDAS as readonly string[]).includes(valor);
@@ -57,31 +64,33 @@ function esUnoDe<T extends string>(lista: readonly T[], valor: unknown): valor i
 }
 
 /**
- * `null` si la elección es válida, o el código del primer problema, como la base: `PR001` (columnas), `PR002` (gráficos) o `PR003`
- * (más gráficos que el tope).
+ * `null` si la elección es válida, o el código del primer problema, como la base: `PR001` (columnas), `PR002` (gráficos), `PR003`
+ * (más gráficos que el tope) o `PR004` (el interruptor del promedio no es sí o no: nunca se toma por apagado en silencio).
+ * Los gráficos pueden ser `null` («sin elegir») o una lista, vacía incluida («ninguno»).
  */
-export function errorDePreferencias(columnas: unknown, graficos: unknown): "PR001" | "PR002" | "PR003" | null {
+export function errorDePreferencias(columnas: unknown, graficos: unknown, mostrarPromedio: unknown): "PR001" | "PR002" | "PR003" | "PR004" | null {
   if (!Array.isArray(columnas) || columnas.length > CIFRAS_CONOCIDAS.length) return "PR001";
   const vistas = new Set<unknown>();
   for (const columna of columnas) {
     if (!esCifraConocida(columna) || vistas.has(columna)) return "PR001";
     vistas.add(columna);
   }
-  if (!Array.isArray(graficos)) return "PR002";
-  if (graficos.length > TOPE_DE_GRAFICOS) return "PR003";
-  for (const grafico of graficos) {
+  if (graficos !== null && !Array.isArray(graficos)) return "PR002";
+  if ((graficos?.length ?? 0) > TOPE_DE_GRAFICOS) return "PR003";
+  for (const grafico of graficos ?? []) {
     if (typeof grafico !== "object" || grafico === null || Array.isArray(grafico)) return "PR002";
     const claves = Object.keys(grafico).sort((a, b) => a.localeCompare(b));
     if (claves.join(",") !== "cifra,periodo,tipo") return "PR002";
     const { cifra, tipo, periodo } = grafico as Record<string, unknown>;
     if (!esCifraConocida(cifra) || !esUnoDe(TIPOS_DE_GRAFICO, tipo) || !esUnoDe(PERIODOS_DE_GRAFICO, periodo)) return "PR002";
   }
+  if (typeof mostrarPromedio !== "boolean") return "PR004";
   return null;
 }
 
 /** Lo mismo que `errorDePreferencias`, para quien ya tiene la elección armada. */
 export function sonValidas(preferencias: PreferenciasDeReporte): boolean {
-  return errorDePreferencias(preferencias.columnas, preferencias.graficos) === null;
+  return errorDePreferencias(preferencias.columnas, preferencias.graficos, preferencias.mostrarPromedio) === null;
 }
 
 export function mismasPreferencias(a: PreferenciasDeReporte, b: PreferenciasDeReporte): boolean {

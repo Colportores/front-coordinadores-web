@@ -168,11 +168,11 @@ export type GuardarPreferencias = (preferencias: PreferenciasDeReporte) => Promi
 export interface FuenteDatosReportes {
   obtenerReportes(): Promise<DatosReportes>;
   /**
-   * Cómo ve Reportes quien llama (`preferencias_de_reporte()`, 0212): sus columnas y sus gráficos, o `[]` y `[]` (los de todos) si
-   * nunca guardó nada. Es del coordinador, no de la campaña ni de la ciudad.
+   * Cómo ve Reportes quien llama (`preferencias_de_reporte()`, 0212 y 0223): sus columnas, sus gráficos (`null` = sin elegir, `[]` =
+   * ninguno) y «Mostrar promedio del grupo»; `[]`, `null` y `false` (los de todos) si nunca guardó nada. Es del coordinador, no de la campaña ni de la ciudad.
    */
   obtenerPreferencias(): Promise<PreferenciasDeReporte>;
-  /** Guarda las dos listas enteras (`guardar_preferencias_reporte()`). `[]` y `[]` es «Restablecer». Nunca tira: dice qué pasó. */
+  /** Guarda las tres cosas enteras (`guardar_preferencias_reporte()`). `[]`, `null` y `false` es «Restablecer». Nunca tira: dice qué pasó. */
   guardarPreferencias(preferencias: PreferenciasDeReporte): Promise<ResultadoDeGuardado>;
   /** Las horas y las ventas de la campaña por ciudad y colportor, o `null` si el coordinador no tiene una campaña que consultar. */
   obtenerHoras(): Promise<DatosHoras | null>;

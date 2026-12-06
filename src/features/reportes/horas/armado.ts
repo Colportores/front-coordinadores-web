@@ -122,7 +122,7 @@ export interface OpcionesDelReporte {
   /** Las columnas de la tabla y su orden (la elección del coordinador); vacío o ausente = las de todos. Solo en días, semanas y meses. */
   columnas?: readonly ClaveDeCifra[];
   /** Los gráficos (la elección del coordinador); vacío o ausente = los de todos (la base toma `[]` así: no se puede quitar el último). Solo en días, semanas y meses. */
-  graficos?: readonly GraficoElegido[];
+  graficos?: readonly GraficoElegido[] | null;
   /** «Mostrar promedio del grupo»: suma la fila PROMEDIO a la tabla y el promedio por colportor a las tarjetas. */
   promedioDelGrupo?: boolean;
   /** Los colportores elegidos del ámbito (issue #107); vacío o ausente = todos los del ámbito. */
@@ -291,12 +291,15 @@ export function columnasDeLaTabla(elegidas: readonly ClaveDeCifra[] | undefined,
   return visibles.length > 0 ? visibles : cifrasVisibles(porCobrar);
 }
 
-/** Los gráficos que se dibujan: los elegidos o los de todos, cada uno con su lugar en la lista (sin el % por cobrar mientras es V2). */
+/**
+ * Los gráficos que se dibujan: los elegidos (ninguno si la lista está vacía) o los de todos (`null` o sin dato: nunca se eligió), cada
+ * uno con su lugar en la lista (sin el % por cobrar mientras es V2).
+ */
 export function graficosDeLaVista(
-  elegidos: readonly GraficoElegido[] | undefined,
+  elegidos: readonly GraficoElegido[] | null | undefined,
   porCobrar: boolean,
 ): { grafico: GraficoElegido; indice: number }[] {
-  const lista = elegidos && elegidos.length > 0 ? elegidos : GRAFICOS_DE_TODOS;
+  const lista = elegidos ?? GRAFICOS_DE_TODOS;
   return lista.map((grafico, indice) => ({ grafico, indice })).filter(({ grafico }) => porCobrar || grafico.cifra !== "porCobrar");
 }
 

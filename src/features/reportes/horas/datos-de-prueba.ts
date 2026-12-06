@@ -157,7 +157,7 @@ export function conAcompanamientos(base: DatosHoras = datosDePrueba()): DatosHor
 export const COLUMNAS_ANTERIORES = ["horas", "presentaciones", "ventas", "monto", "porCobrar"] as const;
 
 /** Las props de `ReporteHoras` de quien eligió `COLUMNAS_ANTERIORES`: la tabla de antes, con los gráficos de todos. */
-export const VISTA_ANTERIOR = { preferencias: { columnas: [...COLUMNAS_ANTERIORES], graficos: [] } };
+export const VISTA_ANTERIOR = { preferencias: { columnas: [...COLUMNAS_ANTERIORES], graficos: null, mostrarPromedio: false } };
 
 export const embudo = (visitas: number, casas: number, rechazadas: number, noContestan: number, bonificables: number): EmbudoDelPeriodo => ({
   visitas,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { SIN_PREFERENCIAS } from "@/datos/reportes/preferencias";
 import { crearFuenteReportesRpc } from "@/datos/reportes/rpc";
 import { ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import { RespuestaInesperada } from "@/datos/supabase/respuesta";
@@ -160,18 +161,47 @@ describe("fuente de Reportes · las cifras del embudo (0215)", () => {
   });
 });
 
-describe("fuente de Reportes · cómo ve Reportes cada coordinador (0212)", () => {
-  const guardadas = { columnas: ["pc"], graficos: [] };
+describe("fuente de Reportes · cómo ve Reportes cada coordinador (0212 y 0223)", () => {
+  const guardadas = { columnas: ["pc"], graficos: [], mostrar_promedio_del_grupo: false };
 
-  it("lee las dos listas de quien llama, o las dos vacías (lo de todos) si nunca guardó nada", async () => {
+  it("lee las columnas, los gráficos y el promedio de quien llama", async () => {
     const { cliente, llamarRpc } = clienteCon(() => [], {
-      preferencias_de_reporte: [{ columnas: ["porCobrar", "visitas"], graficos: [{ cifra: "porcentajeRechazo", tipo: "linea", periodo: "ultimas_8" }], actualizado_en: "2026-11-30T10:00:00Z" }],
+      preferencias_de_reporte: [
+        {
+          columnas: ["porCobrar", "visitas"],
+          graficos: [{ cifra: "porcentajeRechazo", tipo: "linea", periodo: "ultimas_8" }],
+          actualizado_en: "2026-11-30T10:00:00Z",
+          mostrar_promedio_del_grupo: true,
+        },
+      ],
     });
 
     const preferencias = await crearFuenteReportesRpc(cliente, sinElegir, hoy).obtenerPreferencias();
 
-    expect(preferencias).toEqual({ columnas: ["porCobrar", "visitas"], graficos: [{ cifra: "porcentajeRechazo", tipo: "linea", periodo: "ultimas_8" }] });
+    expect(preferencias).toEqual({
+      columnas: ["porCobrar", "visitas"],
+      graficos: [{ cifra: "porcentajeRechazo", tipo: "linea", periodo: "ultimas_8" }],
+      mostrarPromedio: true,
+    });
     expect(llamarRpc).toHaveBeenCalledWith("preferencias_de_reporte", {});
+  });
+
+  it("sin elegir (graficos null) y «ninguno» (graficos []) se leen distinto", async () => {
+    const sinElegirGraficos = clienteCon(() => [], {
+      preferencias_de_reporte: [{ columnas: [], graficos: null, actualizado_en: null, mostrar_promedio_del_grupo: false }],
+    });
+    const ninguno = clienteCon(() => [], {
+      preferencias_de_reporte: [{ columnas: [], graficos: [], actualizado_en: "2026-12-06T10:00:00Z", mostrar_promedio_del_grupo: false }],
+    });
+
+    expect(await crearFuenteReportesRpc(sinElegirGraficos.cliente, sinElegir, hoy).obtenerPreferencias()).toEqual({ columnas: [], graficos: null, mostrarPromedio: false });
+    expect(await crearFuenteReportesRpc(ninguno.cliente, sinElegir, hoy).obtenerPreferencias()).toEqual({ columnas: [], graficos: [], mostrarPromedio: false });
+  });
+
+  it("una base sin la 0223 (no trae el promedio, y su [] quería decir «los de todos») no se lee a medias: falla y la página avisa", async () => {
+    const { cliente } = clienteCon(() => [], { preferencias_de_reporte: [{ columnas: [], graficos: [], actualizado_en: null }] });
+
+    await expect(crearFuenteReportesRpc(cliente, sinElegir, hoy).obtenerPreferencias()).rejects.toBeInstanceOf(RespuestaInesperada);
   });
 
   it("una elección guardada que el panel no conoce no se muestra a medias: falla y la página avisa", async () => {
@@ -180,27 +210,52 @@ describe("fuente de Reportes · cómo ve Reportes cada coordinador (0212)", () =
     await expect(crearFuenteReportesRpc(cliente, sinElegir, hoy).obtenerPreferencias()).rejects.toBeInstanceOf(RespuestaInesperada);
   });
 
-  it("guarda las dos listas enteras y devuelve lo que guardó la base", async () => {
-    const preferencias = { columnas: ["visitas" as const, "horas" as const], graficos: [{ cifra: "ventas" as const, tipo: "barras" as const, periodo: "ultimas_12" as const }] };
-    const { cliente, llamarRpc } = clienteCon(() => [], { guardar_preferencias_reporte: [{ ...preferencias, actualizado_en: "2026-11-30T10:00:00Z" }] });
+  it("guarda las columnas, los gráficos y el promedio enteros y devuelve lo que guardó la base", async () => {
+    const preferencias = {
+      columnas: ["visitas" as const, "horas" as const],
+      graficos: [{ cifra: "ventas" as const, tipo: "barras" as const, periodo: "ultimas_12" as const }],
+      mostrarPromedio: true,
+    };
+    const { cliente, llamarRpc } = clienteCon(() => [], {
+      guardar_preferencias_reporte: [
+        { columnas: preferencias.columnas, graficos: preferencias.graficos, actualizado_en: "2026-11-30T10:00:00Z", mostrar_promedio_del_grupo: true },
+      ],
+    });
 
     const resultado = await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias(preferencias);
 
     expect(resultado).toEqual({ ok: true, preferencias });
-    expect(llamarRpc).toHaveBeenCalledWith("guardar_preferencias_reporte", { p_columnas: ["visitas", "horas"], p_graficos: preferencias.graficos });
+    expect(llamarRpc).toHaveBeenCalledWith("guardar_preferencias_reporte", {
+      p_columnas: ["visitas", "horas"],
+      p_graficos: preferencias.graficos,
+      p_mostrar_promedio_del_grupo: true,
+    });
   });
 
-  it("«Restablecer» guarda [] y [] (la fila queda vacía, no se borra)", async () => {
-    const { cliente, llamarRpc } = clienteCon(() => [], { guardar_preferencias_reporte: [{ columnas: [], graficos: [], actualizado_en: "2026-11-30T10:00:00Z" }] });
+  it("«ninguno» (graficos []) se guarda como [] y no como null, y el promedio viaja aparte", async () => {
+    const { cliente, llamarRpc } = clienteCon(() => [], {
+      guardar_preferencias_reporte: [{ columnas: [], graficos: [], actualizado_en: "2026-12-06T10:00:00Z", mostrar_promedio_del_grupo: true }],
+    });
 
-    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: [], graficos: [] })).toEqual({ ok: true, preferencias: { columnas: [], graficos: [] } });
-    expect(llamarRpc).toHaveBeenCalledWith("guardar_preferencias_reporte", { p_columnas: [], p_graficos: [] });
+    const resultado = await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: [], graficos: [], mostrarPromedio: true });
+
+    expect(resultado).toEqual({ ok: true, preferencias: { columnas: [], graficos: [], mostrarPromedio: true } });
+    expect(llamarRpc).toHaveBeenCalledWith("guardar_preferencias_reporte", { p_columnas: [], p_graficos: [], p_mostrar_promedio_del_grupo: true });
+  });
+
+  it("«Restablecer» guarda [], null y false (la fila queda vacía, no se borra)", async () => {
+    const { cliente, llamarRpc } = clienteCon(() => [], {
+      guardar_preferencias_reporte: [{ columnas: [], graficos: null, actualizado_en: "2026-11-30T10:00:00Z", mostrar_promedio_del_grupo: false }],
+    });
+
+    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias(SIN_PREFERENCIAS)).toEqual({ ok: true, preferencias: SIN_PREFERENCIAS });
+    expect(llamarRpc).toHaveBeenCalledWith("guardar_preferencias_reporte", { p_columnas: [], p_graficos: null, p_mostrar_promedio_del_grupo: false });
   });
 
   it("una elección que la base rechazaría no sale del panel", async () => {
     const { cliente, llamarRpc } = clienteCon(() => []);
 
-    const resultado = await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas", "horas"], graficos: [] });
+    const resultado = await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas", "horas"], graficos: [], mostrarPromedio: false });
 
     expect(resultado).toMatchObject({ ok: false, causa: "rechazado" });
     expect(llamarRpc).not.toHaveBeenCalledWith("guardar_preferencias_reporte", expect.anything());
@@ -212,16 +267,17 @@ describe("fuente de Reportes · cómo ve Reportes cada coordinador (0212)", () =
     ["límite de tráfico (429)", new ErrorSupabase("Too many", 429), { ok: false, causa: "sin-conexion" }],
     ["la sesión venció", new ErrorSupabase("JWT expired", 401, "PGRST301"), { ok: false, causa: "rechazado", mensaje: "Tu sesión venció. Volvé a entrar para seguir." }],
     ["sin permiso (42501): el texto de la base", new ErrorSupabase("Esta cuenta no es de coordinador.", 403, "42501"), { ok: false, causa: "rechazado", mensaje: "Esta cuenta no es de coordinador." }],
+    ["PR004: el texto de la base", new ErrorSupabase("No pudimos guardar si mostrar el promedio.", 400, "PR004"), { ok: false, causa: "rechazado", mensaje: "No pudimos guardar si mostrar el promedio." }],
     ["PR003: el texto de la base", new ErrorSupabase("Tenés más gráficos de los que se pueden guardar.", 400, "PR003"), { ok: false, causa: "rechazado", mensaje: "Tenés más gráficos de los que se pueden guardar." }],
   ])("guardar falla: %s → resultado, nunca una excepción", async (_caso, error, esperado) => {
     const { cliente } = clienteCon(() => [], { guardar_preferencias_reporte: error });
 
-    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas"], graficos: [] })).toEqual(esperado);
+    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas"], graficos: [], mostrarPromedio: false })).toEqual(esperado);
   });
 
   it("una respuesta que no se entiende después de guardar se dice como falla (se puede reintentar), no como guardado", async () => {
     const { cliente } = clienteCon(() => [], { guardar_preferencias_reporte: [] });
 
-    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas"], graficos: [] })).toEqual({ ok: false, causa: "sin-conexion" });
+    expect(await crearFuenteReportesRpc(cliente, sinElegir, hoy).guardarPreferencias({ columnas: ["horas"], graficos: [], mostrarPromedio: false })).toEqual({ ok: false, causa: "sin-conexion" });
   });
 });

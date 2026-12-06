@@ -61,23 +61,44 @@ describe("server actions de Reportes (issue #84)", () => {
 });
 
 describe("server action para guardar cómo ve Reportes un coordinador (vista 32 · K · 08)", () => {
-  const ELEGIDAS = { columnas: ["visitas", "horas"], graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }] } as const;
+  const ELEGIDAS = {
+    columnas: ["visitas", "horas"],
+    graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }],
+    mostrarPromedio: true,
+  } as const;
 
-  it("le pasa a la fuente las dos listas y devuelve lo que ella conteste", async () => {
+  it("le pasa a la fuente las columnas, los gráficos y el promedio y devuelve lo que ella conteste", async () => {
     guardarPreferencias.mockResolvedValue({ ok: true, preferencias: ELEGIDAS });
 
-    const resultado = await (await accion()).guardarPreferencias({ columnas: [...ELEGIDAS.columnas], graficos: [...ELEGIDAS.graficos] });
+    const resultado = await (await accion()).guardarPreferencias({ columnas: [...ELEGIDAS.columnas], graficos: [...ELEGIDAS.graficos], mostrarPromedio: true });
 
     expect(resultado).toEqual({ ok: true, preferencias: ELEGIDAS });
-    expect(guardarPreferencias).toHaveBeenCalledWith({ columnas: ["visitas", "horas"], graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }] });
+    expect(guardarPreferencias).toHaveBeenCalledWith({
+      columnas: ["visitas", "horas"],
+      graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }],
+      mostrarPromedio: true,
+    });
+  });
+
+  it("«ninguno» ([]) y «sin elegir» (null) pasan tal cual: no son lo mismo", async () => {
+    guardarPreferencias.mockResolvedValue({ ok: true, preferencias: { columnas: [], graficos: [], mostrarPromedio: false } });
+
+    await (await accion()).guardarPreferencias({ columnas: [], graficos: [], mostrarPromedio: false });
+    await (await accion()).guardarPreferencias({ columnas: [], graficos: null, mostrarPromedio: false });
+
+    expect(guardarPreferencias).toHaveBeenNthCalledWith(1, { columnas: [], graficos: [], mostrarPromedio: false });
+    expect(guardarPreferencias).toHaveBeenNthCalledWith(2, { columnas: [], graficos: null, mostrarPromedio: false });
   });
 
   it("lo que llega del navegador no se toma por válido: una elección inventada no llega a la fuente", async () => {
     for (const hostil of [
-      { columnas: ["horas", "horas"], graficos: [] },
-      { columnas: ["no-existe"], graficos: [] },
-      { columnas: [], graficos: [{ cifra: "ventas", tipo: "torta", periodo: "ultimas_8" }] },
-      { columnas: [], graficos: Array.from({ length: 21 }, () => ({ cifra: "horas", tipo: "barras", periodo: "ultimas_8" })) },
+      { columnas: ["horas", "horas"], graficos: [], mostrarPromedio: false },
+      { columnas: ["no-existe"], graficos: [], mostrarPromedio: false },
+      { columnas: [], graficos: [{ cifra: "ventas", tipo: "torta", periodo: "ultimas_8" }], mostrarPromedio: false },
+      { columnas: [], graficos: Array.from({ length: 21 }, () => ({ cifra: "horas", tipo: "barras", periodo: "ultimas_8" })), mostrarPromedio: false },
+      // El promedio que no es sí o no (o que falta: un panel viejo) nunca se toma por apagado en silencio.
+      { columnas: [], graficos: null },
+      { columnas: [], graficos: null, mostrarPromedio: "si" },
       null,
       { columnas: "horas" },
     ]) {
@@ -87,11 +108,11 @@ describe("server action para guardar cómo ve Reportes un coordinador (vista 32 
     expect(guardarPreferencias).not.toHaveBeenCalled();
   });
 
-  it("solo pasan las dos listas: ninguna otra clave del pedido llega a la fuente", async () => {
-    guardarPreferencias.mockResolvedValue({ ok: true, preferencias: { columnas: [], graficos: [] } });
+  it("solo pasan las tres claves: ninguna otra del pedido llega a la fuente", async () => {
+    guardarPreferencias.mockResolvedValue({ ok: true, preferencias: { columnas: [], graficos: null, mostrarPromedio: false } });
 
-    await (await accion()).guardarPreferencias({ columnas: [], graficos: [], usuario: "otro" } as never);
+    await (await accion()).guardarPreferencias({ columnas: [], graficos: null, mostrarPromedio: false, usuario: "otro" } as never);
 
-    expect(guardarPreferencias).toHaveBeenCalledWith({ columnas: [], graficos: [] });
+    expect(guardarPreferencias).toHaveBeenCalledWith({ columnas: [], graficos: null, mostrarPromedio: false });
   });
 });

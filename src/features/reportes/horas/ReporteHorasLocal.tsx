@@ -15,8 +15,15 @@ function leerDelNavegador(): PreferenciasDeReporte {
     const texto = window.localStorage.getItem(CLAVE_DE_LA_VISTA);
     const guardado: unknown = texto ? JSON.parse(texto) : null;
     if (typeof guardado === "object" && guardado !== null) {
-      const { columnas, graficos } = guardado as Record<string, unknown>;
-      if (errorDePreferencias(columnas, graficos) === null) return guardado as PreferenciasDeReporte;
+      const { columnas, graficos, mostrarPromedio } = guardado as Record<string, unknown>;
+      // Lo guardado antes de «ninguno» y del promedio no traía `mostrarPromedio`, y su `[]` quería decir «los gráficos de todos».
+      if (mostrarPromedio === undefined) {
+        if (errorDePreferencias(columnas, graficos, false) === null) {
+          return { columnas, graficos: Array.isArray(graficos) && graficos.length === 0 ? null : graficos, mostrarPromedio: false } as PreferenciasDeReporte;
+        }
+      } else if (errorDePreferencias(columnas, graficos, mostrarPromedio) === null) {
+        return guardado as PreferenciasDeReporte;
+      }
     }
   } catch {
     // Sin almacenamiento o con algo que no se entiende: se ve lo de todos.
@@ -37,7 +44,7 @@ const guardarEnElNavegador: GuardarPreferencias = async (preferencias) => {
 /**
  * La vista 32 para el sitio de prueba (GitHub Pages, export estático): sin servidor no hay server actions, así que el
  * «Informe PDF» no se puede armar y la vista usa su aviso por defecto (`informeNoDisponible`). Lo demás es lo mismo: los
- * datos son los simulados y todo se calcula en el navegador. Cómo ve Reportes la persona (columnas y gráficos) se guarda en
+ * datos son los simulados y todo se calcula en el navegador. Cómo ve Reportes la persona (columnas, gráficos y promedio del grupo) se guarda en
  * este navegador, en vez de en Supabase.
  */
 export function ReporteHorasLocal({ datos }: { datos: DatosHoras }) {

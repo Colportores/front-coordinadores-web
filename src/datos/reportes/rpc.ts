@@ -271,14 +271,20 @@ function ordenarColportores(
     );
 }
 
-/** La elección que devuelve `preferencias_de_reporte()` / `guardar_preferencias_reporte()`: una fila con las dos listas, validadas. */
+/**
+ * La elección que devuelve `preferencias_de_reporte()` / `guardar_preferencias_reporte()` (0223): una fila con las columnas, los
+ * gráficos (`null` = sin elegir, `[]` = ninguno) y el interruptor del promedio, validados.
+ */
 function preferenciasDe(rpc: string, respuesta: unknown): PreferenciasDeReporte {
   const [fila] = filas(rpc, respuesta);
   if (!fila) throw new RespuestaInesperada(rpc, "no trajo la fila de preferencias");
-  const { columnas, graficos } = fila;
-  // Lo que la base devuelve se valida igual que lo que se manda: nunca se muestra una elección a medias.
-  if (errorDePreferencias(columnas, graficos) !== null) throw new RespuestaInesperada(rpc, "las columnas o los gráficos no son los conocidos");
-  return { columnas, graficos } as PreferenciasDeReporte;
+  const { columnas, graficos, mostrar_promedio_del_grupo: mostrarPromedio } = fila;
+  // Lo que la base devuelve se valida igual que lo que se manda: nunca se muestra una elección a medias. Una base sin la 0223 no trae el
+  // interruptor y en ella `[]` quiere decir «los de todos»: no se lee a medias (la página avisa y muestra lo de todos).
+  if (errorDePreferencias(columnas, graficos, mostrarPromedio) !== null) {
+    throw new RespuestaInesperada(rpc, "las columnas, los gráficos o el promedio del grupo no son los conocidos");
+  }
+  return { columnas, graficos, mostrarPromedio } as PreferenciasDeReporte;
 }
 
 export function crearFuenteReportesRpc(
@@ -286,29 +292,33 @@ export function crearFuenteReportesRpc(
   campaniaElegida: () => Promise<string | null> = async () => null,
   ahora: () => Date = () => new Date(),
 ): Pick<FuenteDatosReportes, "obtenerHoras" | "obtenerPreferencias" | "guardarPreferencias"> {
-  /** Cómo ve Reportes quien llama; `[]` y `[]` si nunca guardó nada. Una falla sale como excepción (la página avisa y muestra lo de todos). */
+  /** Cómo ve Reportes quien llama; `[]`, `null` y `false` si nunca guardó nada. Una falla sale como excepción (la página avisa y muestra lo de todos). */
   async function obtenerPreferencias(): Promise<PreferenciasDeReporte> {
     return preferenciasDe(RPC_LEER_PREFERENCIAS, await cliente.llamarRpc(RPC_LEER_PREFERENCIAS, {}));
   }
 
-  /** Guarda las dos listas enteras. Nunca tira: una server action de producción tapa el mensaje de lo que tira. */
+  /** Guarda las tres cosas enteras (columnas, gráficos y promedio). Nunca tira: una server action de producción tapa el mensaje de lo que tira. */
   async function guardarPreferencias(preferencias: PreferenciasDeReporte): Promise<ResultadoDeGuardado> {
     // El mismo control que hace la base: una elección que no se puede guardar no sale del panel.
-    const invalida = errorDePreferencias(preferencias.columnas, preferencias.graficos);
+    const invalida = errorDePreferencias(preferencias.columnas, preferencias.graficos, preferencias.mostrarPromedio);
     if (invalida !== null) {
       return { ok: false, causa: "rechazado", mensaje: "Esa elección de columnas o gráficos no se puede guardar. Tocá «Restablecer» y elegí de nuevo." };
     }
     try {
       const guardadas = preferenciasDe(
         RPC_GUARDAR_PREFERENCIAS,
-        await cliente.llamarRpc(RPC_GUARDAR_PREFERENCIAS, { p_columnas: preferencias.columnas, p_graficos: preferencias.graficos }),
+        await cliente.llamarRpc(RPC_GUARDAR_PREFERENCIAS, {
+          p_columnas: preferencias.columnas,
+          p_graficos: preferencias.graficos,
+          p_mostrar_promedio_del_grupo: preferencias.mostrarPromedio,
+        }),
       );
       return { ok: true, preferencias: guardadas };
     } catch (error) {
       if (error instanceof ErrorSupabase) {
         const causa = causaDe(error);
         if (causa === "sesion-vencida") return { ok: false, causa: "rechazado", mensaje: MENSAJE_SESION_VENCIDA };
-        // 42501 y los PR001 a PR003 traen su texto, ya escrito para la persona; sin él, el panel usa el suyo.
+        // 42501 y los PR001 a PR004 traen su texto, ya escrito para la persona; sin él, el panel usa el suyo.
         if (causa === "rechazo") return { ok: false, causa: "rechazado", ...(error.message ? { mensaje: error.message } : {}) };
       }
       // Sin red, 5xx, límite de tráfico o una respuesta que no se entiende: no se pudo guardar y se puede reintentar.
