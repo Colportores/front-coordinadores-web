@@ -218,4 +218,12 @@ describe("QA #83 · hallazgos", () => {
     await user.click(botonDelGrafico("HORAS"));
     expect(screen.getByRole("button", { name: "Quitar gráfico" })).toHaveAttribute("aria-disabled", "true");
   });
+  it.skip("QA #83: con la fila de tarjetas en cuatro lugares (tres gráficos y «+ Sumar un gráfico») el editor de la primera tarjeta, de 330 px y anclado a la derecha de una tarjeta de 240 px, se corta 50 a 90 px contra el borde izquierdo del panel (1280 a 1440 px)", async () => {
+    const user = userEvent.setup();
+    vista();
+    await user.click(botonDelGrafico("HORAS"));
+    // jsdom no mide: se mira que el editor de la primera tarjeta no se ancle solo por su borde derecho (en Chromium: recorte de 90, 68 y 50 px a 1280, 1366 y 1440).
+    const editor = screen.getByRole("dialog", { name: "Editar gráfico" });
+    expect(editor.className).not.toMatch(/(^|\s)right-0(\s|$)/);
+  });
 });
