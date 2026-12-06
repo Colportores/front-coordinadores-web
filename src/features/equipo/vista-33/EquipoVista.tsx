@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 import type { AccionesEquipo } from "./acciones";
 import { DialogoQuitarDeCampania } from "./DialogoQuitarDeCampania";
+import { FichaDelColportor } from "../ficha/FichaDelColportor";
 import { FranjaPendientes, type Pendiente } from "./FranjaPendientes";
 import { ListaDeCiudades, RielDeCiudades } from "./ListaDeCiudades";
 import {
@@ -26,6 +27,7 @@ import {
   type UnidadDeAvance,
   type VistaEquipo,
 } from "./modelo";
+import { type AlAbrirFicha } from "./NombreDelColportor";
 import type { AcompanamientoRegistrado } from "./RegistrarAcompanamiento";
 import { TablaAcompanamientos } from "./TablaAcompanamientos";
 import { TablaBecas } from "./TablaBecas";
@@ -56,6 +58,15 @@ function conRegistrados(datos: DatosEquipoPorCiudad, registrados: Record<string,
       return nuevos.length === 0 ? c : { ...c, acompanamientos: [...c.acompanamientos, ...nuevos] };
     }),
   };
+}
+
+/**
+ * El filtro «Dados de baja» (decisión de Cristian, 30/11, «33F · 07»): solo quienes tienen la cuenta dada de baja, para abrir su ficha
+ * de solo lectura. Su inscripción sigue viva (HU-AUTH-013): están en las tres tablas como cualquiera.
+ */
+function soloDeBaja(datos: DatosEquipoPorCiudad, activo: boolean): DatosEquipoPorCiudad {
+  if (!activo) return datos;
+  return { ...datos, colportores: datos.colportores.filter((c) => c.cuentaDadaDeBaja) };
 }
 
 /** Saca de los datos a los que se quitaron de la campaña desde esta pantalla (HU-CAM-005). */
@@ -107,6 +118,9 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   const [historialesAbiertos, setHistorialesAbiertos] = useState<ReadonlySet<string>>(new Set());
   const [registrandoId, setRegistrandoId] = useState<string | null>(null);
   const [registrados, setRegistrados] = useState<Record<string, AcompanamientoDeColportor[]>>({});
+  const [dadosDeBaja, setDadosDeBaja] = useState(false);
+  // La ficha abierta (vista 33 · F): a la derecha, en lugar de la tabla; la lista de ciudades, la pestaña y el filtro quedan como estaban.
+  const [ficha, setFicha] = useState<{ id: string; nombre: string } | null>(null);
   const [unidad, elegirUnidad] = useUnidadDeAvance();
   const becas = useBecas(datos.becas, acciones);
   const vistaDeBecas = useVistaDeBecas();
@@ -122,7 +136,7 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   // La fila ofrece «Quitar de la campaña» solo si la fuente lo sabe hacer (la de las RPC espera backend-supabase#273).
   const puedeQuitar = datos.sePuedeQuitar === true && acciones.quitarDeCampania !== undefined;
 
-  const actuales = useMemo(() => conRegistrados(sinQuitados(datos, quitar.quitados), registrados), [datos, quitar.quitados, registrados]);
+  const actuales = useMemo(() => soloDeBaja(conRegistrados(sinQuitados(datos, quitar.quitados), registrados), dadosDeBaja), [datos, quitar.quitados, registrados, dadosDeBaja]);
   const resuelto = useMemo(() => resolverAmbito(actuales, ambito), [actuales, ambito]);
   const lista = useMemo(() => construirLista(actuales, resuelto), [actuales, resuelto]);
   const riel = useMemo(() => construirRiel(lista), [lista]);
@@ -136,7 +150,16 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
       ?.focus();
   });
 
+  const obtenerFicha = acciones.obtenerFicha;
+  const abrirFicha = useMemo<AlAbrirFicha | undefined>(() => (obtenerFicha ? (c) => setFicha(c) : undefined), [obtenerFicha]);
+  const volverDeLaFicha = () => {
+    if (ficha) focoPendiente.current = `ficha:${ficha.id}`;
+    setFicha(null);
+  };
+
+  // Elegir una ciudad con la ficha abierta vuelve a la tabla de esa elección.
   const elegir = (destino: Ambito) => {
+    setFicha(null);
     if (mismoAmbito(ambito, destino)) return;
     setAmbito(destino);
     setRegistrandoId(null);
@@ -204,6 +227,17 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
         />
       )}
 
+      {ficha && obtenerFicha ? (
+        <FichaDelColportor
+          // La ficha de otra persona es otra pantalla: se vuelve a pedir y el foco empieza de nuevo.
+          key={ficha.id}
+          colportor={ficha}
+          origen="equipo"
+          textoVolver={dadosDeBaja ? "‹ Volver a Equipo · Dados de baja" : "‹ Volver a Equipo"}
+          acciones={{ obtenerFicha }}
+          alVolver={volverDeLaFicha}
+        />
+      ) : (
       <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden px-[22px] pt-[18px] pb-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-[3px]">
@@ -217,6 +251,19 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
             >
               + Añadir colportor
             </Link>
+            {obtenerFicha && (
+              <button
+                type="button"
+                aria-pressed={dadosDeBaja}
+                onClick={() => setDadosDeBaja((v) => !v)}
+                className={cn(
+                  "inline-flex min-h-8 cursor-pointer items-center rounded-control border border-borde px-3.5 text-chico font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento",
+                  dadosDeBaja ? "bg-marca text-superficie" : "bg-superficie text-tinta-2 hover:bg-fondo",
+                )}
+              >
+                Dados de baja
+              </button>
+            )}
             {vista === "becas" && datos.becas !== null && (
               <div className="flex items-center gap-2">
                 <span id="ver-avance-en" className="text-chico text-tinta-suave">
@@ -286,14 +333,16 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
         <div className="min-h-0 flex-1 overflow-auto rounded-tarjeta border border-borde bg-superficie">
           {total === 0 ? (
             <p role="status" className="px-[18px] py-6 text-center text-chico text-tinta-suave">
-              {resuelto.ambito.tipo === "todas"
+              {dadosDeBaja
+                ? "Nadie dio de baja su cuenta en esta campaña."
+                : resuelto.ambito.tipo === "todas"
                 ? "Todavía no hay colportores en esta campaña. Añadilos con «+ Añadir colportor»."
                 : `Todavía no hay colportores en ${resuelto.titulo}. Cuando asignes alguno a una de sus zonas, aparece acá.`}
             </p>
           ) : vista === "zonas" ? (
-            <TablaZonas resuelto={resuelto} alQuitar={puedeQuitar ? quitar.abrir : undefined} />
+            <TablaZonas resuelto={resuelto} alQuitar={puedeQuitar ? quitar.abrir : undefined} alAbrirFicha={abrirFicha} />
           ) : vista === "becas" ? (
-            <TablaBecas resuelto={resuelto} becas={datos.becas} estado={becas} unidad={unidad} vista={vistaDeBecas} permanente={esCampaniaPermanente(datos)} />
+            <TablaBecas resuelto={resuelto} becas={datos.becas} estado={becas} unidad={unidad} vista={vistaDeBecas} permanente={esCampaniaPermanente(datos)} alAbrirFicha={abrirFicha} />
           ) : (
             <TablaAcompanamientos
               resuelto={resuelto}
@@ -305,10 +354,12 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
               alAbrirRegistro={setRegistrandoId}
               alCerrarRegistro={cerrarRegistro}
               alRegistrar={alRegistrar}
+              alAbrirFicha={abrirFicha}
             />
           )}
         </div>
       </div>
+      )}
 
       {quitar.abierto && (
         <DialogoQuitarDeCampania

@@ -1,3 +1,4 @@
+import { pedirFichaDeLaSesion } from "@/datos/equipo/ficha/sesion";
 import { fuenteInicio } from "@/datos/inicio";
 import { pedirTablero } from "@/datos/inicio/pedir-tablero";
 import type { AccionesInicio } from "@/features/inicio/InicioVista";
@@ -16,6 +17,10 @@ export function crearAccionesServidor(campaniaId: string): AccionesInicio {
     async obtenerDia(fecha) {
       "use server";
       return pedirTablero(fuenteInicio, { fecha, campaniaId });
+    },
+    async obtenerFicha(colportor) {
+      "use server";
+      return pedirFichaDeLaSesion(colportor);
     },
   };
 }

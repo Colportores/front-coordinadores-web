@@ -29,6 +29,11 @@ export interface CasasEnMapa {
   onElegir(casaId: string | null): void;
   /** El mapa avisa si, por la cantidad a la vista, agrupó los puntos (la vista pone el aviso «Acercá el mapa…»). */
   onAgrupadas(agrupadas: boolean): void;
+  /**
+   * La tarjeta de la casa elegida: la de la vista 24 (`"zonas"`, por defecto) o la de la ficha del colportor (`"ficha"`, vista 33 · F ·
+   * 01): dirección, estado y tipo y «Última visita», sin zona ni quién la registró.
+   */
+  tarjeta?: "zonas" | "ficha";
 }
 
 export interface PropsMapaZonas {

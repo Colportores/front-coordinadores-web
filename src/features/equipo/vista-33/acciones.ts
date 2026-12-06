@@ -7,6 +7,7 @@ import type {
   ResultadoQuitarDeCampania,
   TipoDeBeca,
 } from "@/datos/equipo/contrato";
+import type { ColportorDeFicha, ResultadoFicha } from "@/datos/equipo/ficha/contrato";
 
 /**
  * Lo que la vista 33 le pide al servidor después de abrirse (server actions): las jornadas entre las que elegir,
@@ -27,4 +28,8 @@ export interface AccionesEquipo {
    * «Quitar de la campaña» (HU-CAM-005). Opcional: sin ella (o sin `sePuedeQuitar` en los datos) la fila no ofrece el botón.
    */
   quitarDeCampania?(colportorId: string): Promise<ResultadoQuitarDeCampania>;
+  /**
+   * La ficha de un colportor (vista 33 · F, #82). Opcional: sin ella el nombre de cada fila es solo texto, no abre nada.
+   */
+  obtenerFicha?(colportor: ColportorDeFicha): Promise<ResultadoFicha>;
 }

@@ -32,6 +32,7 @@ import {
   type AmbitoResuelto,
   type UnidadDeAvance,
 } from "./modelo";
+import { NombreDelColportor, type AlAbrirFicha } from "./NombreDelColportor";
 import type { EstadoDeBecas } from "./useBecas";
 import type { VistaDeBecas } from "./useVistaDeBecas";
 import { CabeceraDeGrupo, CLASE_BOTON_PRIMARIO, CLASE_BOTON_SECUNDARIO } from "./TablaZonas";
@@ -402,6 +403,7 @@ export function TablaBecas({
   unidad,
   vista,
   permanente = false,
+  alAbrirFicha,
 }: {
   resuelto: AmbitoResuelto;
   becas: DatosDeBecas | null;
@@ -410,6 +412,7 @@ export function TablaBecas({
   vista: VistaDeBecas;
   /** La campaña es permanente (sin fecha de fin): no hay becas, solo «Sin beca». */
   permanente?: boolean;
+  alAbrirFicha?: AlAbrirFicha;
 }) {
   const idAvisoPermanente = useId();
   const [eligiendoId, setEligiendoId] = useState<string | null>(null);
@@ -528,7 +531,7 @@ export function TablaBecas({
                   <Fragment key={c.id}>
                     <tr className="min-h-12 border-b border-borde-suave text-cuerpo">
                       <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
-                        <span className="block wrap-anywhere">{c.nombre}</span>
+                        <NombreDelColportor id={c.id} nombre={c.nombre} alAbrirFicha={alAbrirFicha} />
                         {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
                         {c.cuentaDadaDeBaja && (
                           <span id={`sin-beca-por-baja-${c.id}`} className="mt-1 block text-[10.5px] font-normal wrap-anywhere text-tinta-suave">

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import type { ColportorDeFicha, ResultadoFicha } from "@/datos/equipo/ficha/contrato";
+import { FichaDelColportor } from "@/features/equipo/ficha/FichaDelColportor";
 import type { ResultadoTablero, TableroDelDia } from "@/datos/inicio";
 import { useAjustesDeInicio } from "@/features/inicio/ajustes";
 import { BarraDeCiudades, ListaDeCiudades } from "@/features/inicio/ListaDeCiudades";
@@ -29,6 +31,8 @@ import { cn } from "@/lib/utils";
 /** Cómo pide la vista otro día: con una server action, o contra la fuente simulada en el sitio de prueba. */
 export interface AccionesInicio {
   obtenerDia(fecha: string): Promise<ResultadoTablero>;
+  /** La ficha del colportor (vista 33 · F, #82). Opcional: sin ella el nombre de la fila es solo texto. */
+  obtenerFicha?(colportor: ColportorDeFicha): Promise<ResultadoFicha>;
 }
 
 type Carga =
@@ -65,6 +69,8 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
   const hoy = inicial.fecha;
   const [dia, setDia] = useState(inicial.fecha);
   const [carga, setCarga] = useState<Carga>({ tipo: "listo", tablero: inicial });
+  // La ficha abierta: a la derecha de la lista de ciudades, en lugar del tablero; «‹ Volver a Inicio» vuelve a la misma elección y día.
+  const [ficha, setFicha] = useState<ColportorDeFicha | null>(null);
   const [ajustes, guardar] = useAjustesDeInicio();
   const pedido = useRef(0);
   const focoPendiente = useRef<string | null>(null);
@@ -122,6 +128,18 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
         .join(" · ")
     : "";
 
+  const obtenerFicha = acciones.obtenerFicha;
+  const alAbrirFicha = obtenerFicha ? (c: ColportorDeFicha) => setFicha(c) : undefined;
+  function volverDeLaFicha() {
+    if (ficha) focoPendiente.current = `ficha:${ficha.id}`;
+    setFicha(null);
+  }
+  // Elegir otra ciudad con la ficha abierta vuelve al tablero de esa ciudad.
+  function elegirSeleccion(s: Seleccion) {
+    setFicha(null);
+    guardar({ seleccion: s });
+  }
+
   function alternar(cambios: Parameters<typeof guardar>[0], foco: string) {
     focoPendiente.current = foco;
     guardar(cambios);
@@ -139,18 +157,28 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
             <BarraDeCiudades
               elementos={elementos}
               seleccionada={seleccion}
-              alElegir={(s) => guardar({ seleccion: s })}
+              alElegir={elegirSeleccion}
               alExpandir={() => alternar({ ciudadesCerrada: false }, "alternar-ciudades")}
             />
           ) : (
             <ListaDeCiudades
               elementos={elementos}
               seleccionada={seleccion}
-              alElegir={(s) => guardar({ seleccion: s })}
+              alElegir={elegirSeleccion}
               alContraer={() => alternar({ ciudadesCerrada: true }, "alternar-ciudades")}
             />
           ))}
 
+        {ficha && obtenerFicha ? (
+          <FichaDelColportor
+            key={ficha.id}
+            colportor={ficha}
+            origen="inicio"
+            textoVolver="‹ Volver a Inicio"
+            acciones={{ obtenerFicha }}
+            alVolver={volverDeLaFicha}
+          />
+        ) : (
         <div className="flex min-h-0 min-w-0 flex-col gap-3.5 px-[22px] pt-[18px] pb-5" aria-busy={carga.tipo === "cargando"}>
           <div className="flex items-end justify-between gap-4">
             <div className="flex min-w-0 flex-col gap-[3px]">
@@ -207,7 +235,7 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
                 </Cifra>
               </dl>
               <div className={cn("grid min-h-0 flex-1 gap-4", ajustes.pendientesCerrada ? "grid-cols-[minmax(0,1fr)_52px]" : "grid-cols-[minmax(0,1fr)_280px]")}>
-                <TablaDeColportores ciudades={elegidas} ahora={tablero.calculadoA} titulo={titulo} />
+                <TablaDeColportores ciudades={elegidas} ahora={tablero.calculadoA} titulo={titulo} alAbrirFicha={alAbrirFicha} />
                 {ajustes.pendientesCerrada ? (
                   <BarraDePendientes cantidad={tarjetas.length} alExpandir={() => alternar({ pendientesCerrada: false }, "alternar-pendientes")} />
                 ) : (
@@ -221,6 +249,7 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
             </>
           )}
         </div>
+        )}
       </div>
     </div>
   );

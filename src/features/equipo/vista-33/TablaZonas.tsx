@@ -6,6 +6,7 @@ import { diaYMes } from "@/lib/dias";
 import { cn } from "@/lib/utils";
 
 import { pluralColportores, type AmbitoResuelto } from "./modelo";
+import { NombreDelColportor, type AlAbrirFicha } from "./NombreDelColportor";
 import { etiquetaQuitar, TEXTO_QUITAR } from "./quitar-de-campania";
 
 /** «Quitar de la campaña» de una fila (HU-CAM-005); sin ella la fila no ofrece el botón. */
@@ -60,7 +61,7 @@ function ZonasAnteriores({ colportor }: { colportor: ColportorDeEquipo }) {
  * las casas que registró en todas ellas. «Cambiar zona» y «Asignar zona» llevan a la vista 24; «Quitar de la campaña» abre la
  * doble confirmación (HU-CAM-005) cuando la fuente lo sabe hacer.
  */
-export function TablaZonas({ resuelto, alQuitar }: { resuelto: AmbitoResuelto; alQuitar?: AlQuitarDeCampania }) {
+export function TablaZonas({ resuelto, alQuitar, alAbrirFicha }: { resuelto: AmbitoResuelto; alQuitar?: AlQuitarDeCampania; alAbrirFicha?: AlAbrirFicha }) {
   return (
     <table aria-label="Zonas de cada colportor" className="w-full table-fixed border-collapse">
       <colgroup>
@@ -91,7 +92,7 @@ export function TablaZonas({ resuelto, alQuitar }: { resuelto: AmbitoResuelto; a
       </thead>
       <tbody>
         {resuelto.grupos.map((grupo) => (
-          <GrupoDeFilas key={grupo.clave} grupo={grupo} conCabecera={resuelto.conCabeceras} alQuitar={alQuitar} />
+          <GrupoDeFilas key={grupo.clave} grupo={grupo} conCabecera={resuelto.conCabeceras} alQuitar={alQuitar} alAbrirFicha={alAbrirFicha} />
         ))}
       </tbody>
     </table>
@@ -102,10 +103,12 @@ function GrupoDeFilas({
   grupo,
   conCabecera,
   alQuitar,
+  alAbrirFicha,
 }: {
   grupo: AmbitoResuelto["grupos"][number];
   conCabecera: boolean;
   alQuitar?: AlQuitarDeCampania;
+  alAbrirFicha?: AlAbrirFicha;
 }) {
   return (
     <>
@@ -113,7 +116,7 @@ function GrupoDeFilas({
       {grupo.colportores.map((c) => (
         <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && !c.cuentaDadaDeBaja && "bg-superficie-calida")}>
           <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
-            <span className="block wrap-anywhere">{c.nombre}</span>
+            <NombreDelColportor id={c.id} nombre={c.nombre} alAbrirFicha={alAbrirFicha} />
             {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
           </th>
           <td className="px-2 py-2.5 align-middle">
