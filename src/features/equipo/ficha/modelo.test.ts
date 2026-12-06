@@ -63,7 +63,7 @@ describe("las cinco cifras", () => {
     const kpis = kpisDe("campania", periodo({ casasVisitadas: 188, visitas: 412, presentaciones: 163, ventas: 52, montoPesos: 118900, porCobrarPesos: 34500, porCobrarPorcentaje: 29, anterior: null }), "2026-09-01");
 
     expect(kpis.map((k) => [k.valor, k.cambio, k.nota])).toEqual([
-      ["188", "", "de 212 casas en su zona"],
+      ["188", "", "casas visitadas · 212 en su zona"],
       ["412", "", "desde el 01/09"],
       ["163", "", "entrevistas hechas"],
       ["52", "", "$U 118.900"],
@@ -76,6 +76,13 @@ describe("las cinco cifras", () => {
 
     expect(k).toMatchObject({ valor: "—", cambio: "" });
     expect(k.nota).toMatch(/cobros/);
+  });
+
+  it("«N casas visitadas · M en su zona»: N puede pasar de M (cuenta también las casas de fuera de su zona actual)", () => {
+    const kpis = kpisDe("campania", periodo({ casasVisitadas: 230, casasEnLaZona: 212, anterior: null }), "2026-09-01");
+
+    expect([kpis[0].valor, kpis[0].nota]).toEqual(["230", "casas visitadas · 212 en su zona"]);
+    expect(kpis[0].nota).not.toMatch(/\bde 212\b/);
   });
 
   it("sin zona no inventa «casas en su zona»", () => {
@@ -177,6 +184,25 @@ describe("los chips y el subtítulo", () => {
 
   it("con la cuenta dada de baja, solo eso", () => {
     expect(chipsDe(ficha({ cuentaDadaDeBaja: { origen: "PROPIA", en: "2026-10-13" } }), () => "x")).toEqual([{ texto: "Dado de baja el 13/10", tono: "baja" }]);
+  });
+
+  it("quien se quitó de la campaña: «Dado de baja el 13/10» (la fecha de la campaña gana a la de su cuenta) y «del 01/09 al 13/10»", () => {
+    const quitado = { alta: "2026-09-01", baja: "2026-10-13" };
+
+    expect(chipsDe(ficha({ quitadoDeLaCampania: quitado }), () => "x")).toEqual([{ texto: "Dado de baja el 13/10", tono: "baja" }]);
+    expect(chipsDe(ficha({ quitadoDeLaCampania: quitado, cuentaDadaDeBaja: { origen: "PROPIA", en: "2026-11-02" } }), () => "x")).toEqual([{ texto: "Dado de baja el 13/10", tono: "baja" }]);
+    expect(subtituloDe(ficha({ quitadoDeLaCampania: quitado }))).toBe("Rivera · Departamento Rivera · Primavera 2026 · del 01/09 al 13/10");
+    expect(subtituloDe(ficha({ quitadoDeLaCampania: { alta: "2026-09-20", baja: "2026-10-13" }, enLaCampaniaDesde: "2026-09-20" }))).toBe(
+      "Rivera · Departamento Rivera · Primavera 2026 · del 20/09 al 13/10",
+    );
+  });
+
+  it("«Esta semana» de quien se quitó: su última semana, cortada el día de la baja", () => {
+    const p = periodo({}, { numero: 7, desde: "2026-10-12", hasta: "2026-10-17", enCurso: false, actual: 7 });
+
+    expect(notaDelPeriodo("semana", p, "Primavera 2026", "2026-09-01", "2026-10-13", true)).toBe("Su última semana en la campaña: S7 (12/10 a 13/10)");
+    // Una baja después de la semana no la acorta.
+    expect(notaDelPeriodo("semana", p, "Primavera 2026", "2026-09-01", "2026-10-30", true)).toBe("Su última semana en la campaña: S7 (12/10 a 17/10)");
   });
 
   it("el subtítulo, con o sin baja y sin inventar lo que falta", () => {

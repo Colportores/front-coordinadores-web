@@ -227,6 +227,12 @@ export interface CasaDeCiudad {
   estado: EstadoDeCasa;
   /** Cuándo cambió por última vez el estado de la casa (marca ISO de `house_status.updated_at`); `null` si no tiene estado («Sin visita»). */
   ultimoCambio?: string | null;
+  /**
+   * Cuándo fue la última visita a la casa (marca ISO; `ultima_visita` de `casas_de_la_ciudad()`, 0224, backend-supabase#355): de cualquier
+   * colportor y campaña, sin contar las visitas de cobro. No es `ultimoCambio` (una visita que no cambia el estado también es una visita).
+   * `null` o ausente si nunca la visitaron o la base todavía no trae la columna: la tarjeta de la ficha no escribe la línea.
+   */
+  ultimaVisita?: string | null;
   zonaIds: string[];
   /**
    * La dirección del lugar, como se guardó (`calle` y `numero` de la ubicación; «Tarj. punto», decisión de Cristian del 05/11).

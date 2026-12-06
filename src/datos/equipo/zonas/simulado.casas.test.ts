@@ -77,6 +77,6 @@ describe("casasDeLaCiudad simulada (sitio de prueba)", () => {
   it("nunca lleva montos ni personas", async () => {
     const [casa] = await fuenteZonasSimulada.casasDeLaCiudad(CAMPANIA, MONTEVIDEO.id);
 
-    expect(Object.keys(casa).sort()).toEqual(["direccion", "estado", "id", "lat", "lon", "registradaPor", "tipo", "ultimoCambio", "zonaIds"]);
+    expect(Object.keys(casa).sort()).toEqual(["direccion", "estado", "id", "lat", "lon", "registradaPor", "tipo", "ultimaVisita", "ultimoCambio", "zonaIds"]);
   });
 });

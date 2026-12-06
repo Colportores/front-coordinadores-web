@@ -72,7 +72,10 @@ function zonas(casas: CasaDeCiudad[] = [casa("c1", "VENTA_COMPLETA"), casa("c2",
   return { fuente, casasDeLaCiudad };
 }
 
-function inicio(estado: TableroDelDia["ciudades"][number]["colportores"][number]["estado"] = "en-jornada") {
+function inicio(
+  estado: TableroDelDia["ciudades"][number]["colportores"][number]["estado"] = "en-jornada",
+  jornadaDesde: string | null = null,
+) {
   return {
     obtenerTablero: vi.fn(async () => ({
       ciudades: [
@@ -80,7 +83,7 @@ function inicio(estado: TableroDelDia["ciudades"][number]["colportores"][number]
           id: CIUDAD,
           nombre: "Rivera",
           departamento: "Rivera",
-          colportores: [{ id: LUCIA, nombre: "Lucía Fernández", estado, horas: 3, presentaciones: 1, ventas: 1, montoCentavos: 100, ultimoPushAt: "2026-10-20T14:48:00.000Z" }],
+          colportores: [{ id: LUCIA, nombre: "Lucía Fernández", estado, horas: 3, presentaciones: 1, ventas: 1, montoCentavos: 100, ultimoPushAt: "2026-10-20T14:48:00.000Z", jornadaDesde }],
         },
       ],
       sinZona: [],
@@ -98,6 +101,9 @@ function respuestasBase(sobre: Respuestas = {}): Respuestas {
   return {
     campanias_del_coordinador: campanias,
     zonas_por_colportor: [inscripto(), inscripto({ colportor_id: OTRA, nombre: "Bruno", apellido: "Techera" })],
+    // 0224: las casas distintas que visitó en la campaña, la que la base cuenta (no la de su zona que ya no está en «Sin visita»).
+    casas_visitadas_por_colportor: ({ p_colportor_ids }: Record<string, unknown>) => [{ colportor_id: (p_colportor_ids as string[])[0], casas: 188 }],
+    inscripciones_dadas_de_baja_de_la_campania: [],
     ventas_por_ciudad_y_colportor: ({ p_agrupar }: Record<string, unknown>) =>
       p_agrupar === "semana" ? semanasS6S7S8 : [venta("2026-10-20", { ventas: 2, monto_total: 460000, presentaciones: 5, visitas: 14, casas: 14 }), venta("2026-10-19", { ventas: 3, monto_total: 715000, presentaciones: 7, visitas: 19, casas: 19 })],
     horas_por_ciudad_y_colportor: ({ p_agrupar }: Record<string, unknown>) =>
@@ -150,12 +156,13 @@ describe("la ficha del colportor contra las RPC", () => {
     });
   });
 
-  it("«Campaña» suma las semanas; las casas visitadas son las de su zona que ya no están en «Sin visita»", async () => {
-    const { fuente } = crear(respuestasBase());
+  it("«Campaña» suma las semanas; las casas visitadas son las distintas que cuenta la base, no las de su zona que ya no están en «Sin visita»", async () => {
+    const { fuente, llamarRpc } = crear(respuestasBase());
 
     const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
 
-    expect(ficha?.campania.cifras).toMatchObject({ casasVisitadas: 1, casasEnLaZona: 2, visitas: 198, presentaciones: 71, ventas: 23, montoPesos: 53300, anterior: null });
+    expect(llamarRpc).toHaveBeenCalledWith("casas_visitadas_por_colportor", { p_campania_id: CAMPANIA, p_desde: null, p_hasta: null, p_colportor_ids: [LUCIA] });
+    expect(ficha?.campania.cifras).toMatchObject({ casasVisitadas: 188, casasEnLaZona: 2, visitas: 198, presentaciones: 71, ventas: 23, montoPesos: 53300, anterior: null });
     // La tabla va de la semana más nueva a la más vieja, con las semanas sin fila en cero.
     expect(ficha?.campania.filas.map((f) => [f.semana, f.desde, f.enCurso])).toEqual([
       [8, "2026-10-19", true],
@@ -318,5 +325,162 @@ describe("la ficha del colportor contra las RPC", () => {
     expect(ficha?.semana.cifras).toMatchObject({ ventas: 13, visitas: 50, casasVisitadas: 40, presentaciones: 22, montoPesos: 30000, porCobrarPesos: 25000 });
     expect(ficha?.campania.filas.find((f) => f.semana === 7)).toMatchObject({ horas: 17.5, ventas: 13, casas: 40 });
     expect(ficha?.semana.filas[0]).toMatchObject({ horas: 3.5, ventas: 3, casas: 7, montoPesos: 3000 });
+  });
+  describe("las casas visitadas por colportor (0224, #254)", () => {
+    it("una campaña de más de un año pide su último año, el mismo rango que las cifras", async () => {
+      const { fuente, llamarRpc } = crear(respuestasBase({ campanias_del_coordinador: [{ ...campanias[0], fecha_inicio: "2024-01-01", fecha_fin: null }] }));
+
+      await fuente.obtenerFicha({ id: LUCIA, nombre: "L" });
+
+      expect(llamarRpc).toHaveBeenCalledWith("casas_visitadas_por_colportor", { p_campania_id: CAMPANIA, p_desde: "2025-10-20", p_hasta: "2026-10-20", p_colportor_ids: [LUCIA] });
+    });
+
+    it("«Esta semana» sigue con las casas de esa semana (no se suman ni se piden aparte)", async () => {
+      const { fuente } = crear(respuestasBase());
+
+      const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+      expect(ficha?.semana.cifras.casasVisitadas).toBe(64);
+    });
+
+    it("una persona sin fila en la respuesta tiene 0 casas, no las de su zona", async () => {
+      const { fuente } = crear(respuestasBase({ casas_visitadas_por_colportor: [] }));
+
+      const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+      expect(ficha?.campania.cifras.casasVisitadas).toBe(0);
+    });
+
+    it("una base que todavía no tiene la función deja las casas de su zona que ya no están en «Sin visita»", async () => {
+      const { fuente } = crear(respuestasBase({ casas_visitadas_por_colportor: new ErrorSupabase("Could not find the function", 404, "PGRST202") }));
+
+      const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+      expect(ficha?.campania.cifras.casasVisitadas).toBe(1);
+    });
+
+    it("una caída al contar las casas no se toma por «0 casas»: sale como excepción", async () => {
+      const { fuente } = crear(respuestasBase({ casas_visitadas_por_colportor: new ErrorSupabase("caído", 503) }));
+
+      await expect(fuente.obtenerFicha({ id: LUCIA, nombre: "L" })).rejects.toThrow("caído");
+    });
+  });
+
+  describe("la hora de inicio de la jornada (0224, #254)", () => {
+    it("«En jornada · desde 08:40»: la hora de Montevideo del instante que manda el tablero, también en la fila de hoy", async () => {
+      const { fuente } = crear(respuestasBase(), { i: inicio("en-jornada", "2026-10-20T11:40:00.000Z") });
+
+      const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+      expect(ficha?.jornadaDesde).toBe("08:40");
+      expect(ficha?.semana.filas[0]).toMatchObject({ enCurso: true, enJornadaDesde: "08:40" });
+      expect(ficha?.semana.filas[1].enJornadaDesde).toBeUndefined();
+    });
+
+    it("sin el dato (una base anterior) no hay hora que decir, y la jornada sin cerrar de otro día no es «desde 08:40»", async () => {
+      const sinDato = await crear(respuestasBase(), { i: inicio("en-jornada", null) }).fuente.obtenerFicha({ id: LUCIA, nombre: "L" });
+      expect(sinDato?.jornadaDesde).toBeNull();
+      expect(sinDato?.semana.filas[0].enJornadaDesde).toBeUndefined();
+
+      const sinCerrar = await crear(respuestasBase(), { i: inicio("sin-cerrar", "2026-10-19T11:40:00.000Z") }).fuente.obtenerFicha({ id: LUCIA, nombre: "L" });
+      expect(sinCerrar?.jornadaDesde).toBeNull();
+    });
+  });
+
+  describe("quien se quitó de la campaña (0224, #254)", () => {
+    const quitado = (sobre: Record<string, unknown> = {}) => ({
+      usuario_id: LUCIA,
+      nombre: "Agustín",
+      apellido: "Barreto",
+      alta_en: "2026-09-01T12:00:00+00:00",
+      baja_en: "2026-10-13T18:00:00+00:00",
+      ciudad_id: CIUDAD,
+      ciudad_nombre: "Rivera",
+      zona_id: ZONA,
+      zona_nombre: "Centro",
+      zona_eliminada: false,
+      cuenta_dada_de_baja_en: null,
+      cuenta_dada_de_baja_origen: null,
+      ...sobre,
+    });
+    const sinInscripcion = (sobre: Respuestas = {}) =>
+      respuestasBase({ zonas_por_colportor: [inscripto({ colportor_id: OTRA })], inscripciones_dadas_de_baja_de_la_campania: [quitado()], ...sobre });
+
+    it("tiene su ficha de solo lectura: del alta a la baja, su última zona y su ciudad", async () => {
+      const { fuente, casasDeLaCiudad } = zonas();
+      const { fuente: ficha_, llamarRpc } = crear(sinInscripcion(), { z: fuente });
+
+      const ficha = await ficha_.obtenerFicha({ id: LUCIA, nombre: "Agustín Barreto" });
+
+      expect(ficha).toMatchObject({
+        id: LUCIA,
+        nombre: "Agustín Barreto",
+        ciudad: "Rivera",
+        enLaCampaniaDesde: "2026-09-01",
+        quitadoDeLaCampania: { alta: "2026-09-01", baja: "2026-10-13" },
+        ultimaZona: { nombre: "Centro", eliminada: false },
+        cuentaDadaDeBaja: null,
+        jornadaDesde: null,
+      });
+      expect(ficha?.mapa?.zona.id).toBe(ZONA);
+      expect(ficha?.mapa?.zonaDesde).toBeNull();
+      expect(casasDeLaCiudad).toHaveBeenCalledOnce();
+      // Pide la lista de quitados de esa campaña, sin traer a nadie más.
+      expect(llamarRpc).toHaveBeenCalledWith("inscripciones_dadas_de_baja_de_la_campania", expect.objectContaining({ p_campania_id: CAMPANIA }));
+    });
+
+    it("sus cifras llegan hasta el día en que se lo quitó: ni la semana en curso ni las últimas jornadas de hoy", async () => {
+      const { fuente, llamarRpc } = crear(sinInscripcion());
+
+      const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Agustín Barreto" });
+
+      const pedidos = llamarRpc.mock.calls.filter(([n]) => n === "ventas_por_ciudad_y_colportor" || n === "horas_por_ciudad_y_colportor");
+      for (const [, args] of pedidos) expect(args).toMatchObject({ p_hasta: "2026-10-13", p_colportor_ids: [LUCIA] });
+      expect(ficha?.semana.semana).toEqual({ numero: 7, desde: "2026-10-12", hasta: "2026-10-17", enCurso: false, actual: 7 });
+      expect(ficha?.semana.filas[0]).toMatchObject({ desde: "2026-10-13", enCurso: false });
+      expect(ficha?.campania.filas[0]).toMatchObject({ semana: 7, enCurso: false });
+    });
+
+    it("la zona que se dio de baja después no tiene mapa, y quien nunca tuvo zona tampoco", async () => {
+      const eliminada = await crear(sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ zona_eliminada: true })] })).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
+      expect(eliminada).toMatchObject({ mapa: null, ultimaZona: { nombre: "Centro", eliminada: true } });
+
+      const sinZona = await crear(
+        sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ zona_id: null, zona_nombre: null, zona_eliminada: null, ciudad_id: null, ciudad_nombre: null })] }),
+      ).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
+      expect(sinZona).toMatchObject({ mapa: null, ultimaZona: null, ciudad: null });
+    });
+
+    it("si además eliminó su cuenta, la ficha lo dice", async () => {
+      const respuestas = sinInscripcion({
+        inscripciones_dadas_de_baja_de_la_campania: [quitado({ cuenta_dada_de_baja_en: "2026-11-02T15:00:00+00:00", cuenta_dada_de_baja_origen: "PROPIA" })],
+      });
+
+      const ficha = await crear(respuestas).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
+
+      expect(ficha?.cuentaDadaDeBaja).toEqual({ origen: "PROPIA", en: "2026-11-02" });
+    });
+
+    it("quien no está ni entre los inscriptos ni entre los quitados no tiene ficha; sin la función de la base, tampoco", async () => {
+      const ninguno = await crear(sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ usuario_id: OTRA })] })).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
+      expect(ninguno).toBeNull();
+
+      const sinFuncion = await crear(sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: new ErrorSupabase("Could not find the function", 404, "PGRST202") })).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
+      expect(sinFuncion).toBeNull();
+    });
+
+    it("una caída al leer a los quitados no se toma por «sin ficha»: sale como excepción", async () => {
+      const caida = crear(sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: new ErrorSupabase("caído", 503) }));
+
+      await expect(caida.fuente.obtenerFicha({ id: LUCIA, nombre: "A" })).rejects.toThrow("caído");
+    });
+
+    it("quien sigue inscripto no pide la lista de quitados", async () => {
+      const { fuente, llamarRpc } = crear(respuestasBase());
+
+      await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+      expect(llamarRpc.mock.calls.some(([n]) => n === "inscripciones_dadas_de_baja_de_la_campania")).toBe(false);
+    });
   });
 });

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { fuenteInicio, type TableroDelDia } from "@/datos/inicio";
 import { RechazoDelTablero } from "@/datos/inicio/rpc";
 import { SeccionHu } from "@/dev/SeccionHu";
@@ -19,7 +21,10 @@ export default async function PestanaInicio() {
     return (
       <ContenidoPestana titulo="Inicio" className={SIN_PADDING}>
         <SeccionHu hu="HU-CAM-008" className="min-h-0 flex-1">
-          <InicioLocal />
+          {/* `Suspense`: la ficha abierta vive en la dirección (`?ficha=<id>`) y la vista la lee en el navegador, también en el export estático. */}
+          <Suspense fallback={null}>
+            <InicioLocal />
+          </Suspense>
         </SeccionHu>
       </ContenidoPestana>
     );
@@ -55,7 +60,9 @@ export default async function PestanaInicio() {
         <SeccionHu hu="HU-CAM-008" className="min-h-0 flex-1">
           {/* `key`: al elegir otra campaña en el topbar la página se vuelve a pedir (`router.refresh()`), que conserva el
               estado de cliente; sin `key` la vista seguiría con el día de la campaña anterior (#70). */}
-          <InicioVista key={tablero.campaniaId} tablero={tablero} acciones={crearAccionesServidor(tablero.campaniaId)} />
+          <Suspense fallback={null}>
+            <InicioVista key={tablero.campaniaId} tablero={tablero} acciones={crearAccionesServidor(tablero.campaniaId)} />
+          </Suspense>
         </SeccionHu>
       </ContenidoPestana>
     );

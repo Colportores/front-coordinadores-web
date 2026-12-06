@@ -35,6 +35,23 @@ describe("la ficha simulada", () => {
     expect((await fuente.obtenerFicha({ id: "b", nombre: "Nicolás Viera" }))?.cuentaDadaDeBaja).toEqual({ origen: "ADMIN", en: "2026-10-09" });
   });
 
+  it("Agustín Barreto, a quien se quitó de la campaña, tiene la ficha de solo lectura del canvas («del 01/09 al 13/10»)", async () => {
+    const f = await fuente.obtenerFicha({ id: "quitado-agustin-barreto", nombre: "Agustín Barreto" });
+
+    expect(f).toMatchObject({
+      ciudad: "Rivera",
+      enLaCampaniaDesde: "2026-09-01",
+      quitadoDeLaCampania: { alta: "2026-09-01", baja: "2026-10-13" },
+      ultimaZona: { nombre: "Lagunón", eliminada: false },
+      sinJornadas: false,
+      jornadaDesde: null,
+    });
+    expect(f?.mapa?.zona.nombre).toBe("Lagunón");
+    expect(f?.campania.filas.map((x) => x.semana)).toEqual([7, 6, 5, 4, 3, 2]);
+    expect(f?.semana.filas[0]).toMatchObject({ desde: "2026-10-13", enCurso: false });
+    expect(f?.semana.semana).toMatchObject({ numero: 7, enCurso: false, actual: 7 });
+  });
+
   it("cualquier otra persona sale igual en cada arranque", async () => {
     const a = await fuente.obtenerFicha({ id: "1", nombre: "Bruno Techera" });
     const b = await fuente.obtenerFicha({ id: "2", nombre: "Bruno Techera" });

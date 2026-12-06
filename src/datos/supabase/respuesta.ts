@@ -57,6 +57,14 @@ export function booleano(rpc: string, fila: Objeto, campo: string): boolean {
   return valor;
 }
 
+/** Verdadero o falso, o `null` si la base no lo sabe (una fila sin zona manda `null` en lo que depende de la zona). */
+export function booleanoONulo(rpc: string, fila: Objeto, campo: string): boolean | null {
+  const valor = fila[campo];
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor !== "boolean") throw new RespuestaInesperada(rpc, `\`${campo}\` no es verdadero, falso ni null`);
+  return valor;
+}
+
 export function lista(rpc: string, fila: Objeto, campo: string): unknown[] {
   const valor = fila[campo];
   if (!Array.isArray(valor)) throw new RespuestaInesperada(rpc, `\`${campo}\` no es una lista`);

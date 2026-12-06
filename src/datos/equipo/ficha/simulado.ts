@@ -2,6 +2,7 @@ import {
   BAJAS_SIMULADAS,
   CIUDADES,
   NOMBRES,
+  QUITADOS_SIMULADOS,
   ZONAS,
 } from "@/datos/equipo/equipo-simulado";
 import type {
@@ -20,7 +21,7 @@ import {
 import type { EstadoJornada } from "@/datos/inicio/contrato";
 import { fuenteInicioSimulada } from "@/datos/inicio/simulado";
 import { diasDeTrabajo } from "@/datos/equipo/ficha/dias-de-trabajo";
-import { sumarDias } from "@/lib/dias";
+import { lunesDe, sumarDias } from "@/lib/dias";
 
 /**
  * Datos de ejemplo de la ficha del colportor (diseño «33 Equipo», sección F, canvas del 30/11). Lucía Fernández lleva las cifras
@@ -228,6 +229,57 @@ async function mapaSimulado(
   };
 }
 
+/**
+ * La ficha de quien se quitó de la campaña (33F·07 del canvas, «Agustín Barreto»: «del 01/09 al 13/10»): de solo lectura, con sus cifras
+ * hasta el día en que se lo quitó (S7 «hasta el 13/10») y el mapa de su última zona.
+ */
+async function fichaDeQuitado(
+  base: Pick<FichaDelColportor, "id" | "nombre" | "nombreDeLaCampania" | "calculadaA" | "cuentaDadaDeBaja">,
+  nombre: string,
+  quitado: (typeof QUITADOS_SIMULADOS)[string],
+): Promise<FichaDelColportor> {
+  const ciudad = CIUDADES.find((c) => c.id === quitado.ciudadId) ?? CIUDADES[0];
+  const r = generador(semillaDe(nombre));
+  const mapa = await mapaSimulado(nombre, quitado.zona, quitado.alta);
+  const casasEnLaZona = mapa ? mapa.casas.length : null;
+  const dias = diasDeTrabajo(quitado.baja, quitado.alta).slice(0, 7);
+  const filasDeDias = celdasGeneradas(r, dias.length, 1).map((c, i) => filaDe(dias[i], c));
+  const lunesDeLaBaja = lunesDe(quitado.baja);
+  const filasDeSemanas = celdasGeneradas(r, 6, 2.6).map((c, i) =>
+    filaDe(sumarDias(lunesDeLaBaja, -7 * i), c, { semana: 7 - i }),
+  );
+  const semana: PeriodoDeLaFicha = {
+    cifras: cifrasGeneradas(r, casasEnLaZona ?? 200, false),
+    filas: filasDeDias,
+    semana: {
+      numero: 7,
+      desde: lunesDeLaBaja,
+      hasta: sumarDias(lunesDeLaBaja, 5),
+      enCurso: false,
+      actual: 7,
+    },
+  };
+  const campania: PeriodoDeLaFicha = {
+    cifras: cifrasGeneradas(r, casasEnLaZona ?? 200, true),
+    filas: filasDeSemanas,
+  };
+  return {
+    ...base,
+    ciudad: ciudad.nombre,
+    departamento: ciudad.departamento,
+    enLaCampaniaDesde: quitado.alta,
+    estadoDeJornada: "finalizada",
+    jornadaDesde: null,
+    ultimoPushAt: null,
+    quitadoDeLaCampania: { alta: quitado.alta, baja: quitado.baja },
+    ultimaZona: { nombre: quitado.zona, eliminada: false },
+    sinJornadas: false,
+    mapa,
+    semana,
+    campania,
+  };
+}
+
 export function crearFuenteFichaSimulada(
   ahora: () => Date = () => new Date(),
 ): FuenteDatosFicha {
@@ -289,6 +341,9 @@ export function crearFuenteFichaSimulada(
           campania: vacio,
         };
       }
+
+      const quitado = QUITADOS_SIMULADOS[nombre];
+      if (quitado) return fichaDeQuitado(base, nombre, quitado);
 
       const r = generador(semillaDe(nombre));
       const esLucia = nombre === LUCIA;

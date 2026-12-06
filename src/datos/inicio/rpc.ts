@@ -81,6 +81,8 @@ function aColportor(fila: Objeto): ColportorDelDia {
     ventas: numero(RPC, fila, "ventas"),
     montoCentavos: numero(RPC, fila, "monto_total"),
     ultimoPushAt: cadenaONula(RPC, fila, "ultimo_push_at"),
+    // 0224: sin la clave (una base anterior) no hay hora que decir.
+    jornadaDesde: cadenaONula(RPC, fila, "jornada_desde"),
   };
 }
 
@@ -92,6 +94,7 @@ function aSinZona(fila: Objeto): ColportorSinZona {
     deBaja: booleano(RPC, fila, "inscripcion_de_baja"),
     inscriptoAt: cadena(RPC, fila, "inscripto_at"),
     ultimoPushAt: cadenaONula(RPC, fila, "ultimo_push_at"),
+    jornadaDesde: cadenaONula(RPC, fila, "jornada_desde"),
   };
 }
 

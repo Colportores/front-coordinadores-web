@@ -22,10 +22,13 @@ export function MapaDeLaFicha({
   mapa,
   titulo,
   subtitulo,
+  textoSinMapa = "Todavía no tiene zona asignada.",
 }: {
   mapa: MapaDeFicha | null;
   titulo: string;
   subtitulo: string;
+  /** Lo que se dice donde iría el mapa si no hay zona que dibujar. */
+  textoSinMapa?: string;
 }) {
   const [elegidaId, setElegidaId] = useState<string | null>(null);
   const casas = mapa?.casas;
@@ -85,7 +88,7 @@ export function MapaDeLaFicha({
             >
               {mapa
                 ? "Esta zona todavía no tiene casas registradas."
-                : "Todavía no tiene zona asignada."}
+                : textoSinMapa}
             </p>
           </div>
         )}

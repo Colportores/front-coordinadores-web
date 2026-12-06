@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { fuenteEquipo } from "@/datos/equipo";
 import { fuenteEquipoSimulada } from "@/datos/equipo/simulado";
 import { SeccionHu } from "@/dev/SeccionHu";
@@ -23,7 +25,10 @@ export default async function PestanaEquipo() {
       <ContenidoPestana titulo="Equipo" className="gap-0 overflow-hidden p-0">
         {datos ? (
           <SeccionHu hu="HU-JOR-004" className="flex min-h-0 flex-1 flex-col">
-            <EquipoVistaLocal datos={datos} />
+            {/* `Suspense`: la ficha abierta vive en la dirección (`?ficha=<id>`) y la vista la lee en el navegador, también en el export estático. */}
+            <Suspense fallback={null}>
+              <EquipoVistaLocal datos={datos} />
+            </Suspense>
           </SeccionHu>
         ) : (
           <SeccionHu hu="HU-JOR-004">
@@ -50,7 +55,9 @@ export default async function PestanaEquipo() {
     return (
       <ContenidoPestana titulo="Equipo" className="gap-0 overflow-hidden p-0">
         <SeccionHu hu="HU-JOR-004" className="flex min-h-0 flex-1 flex-col">
-          <EquipoVista datos={datos} acciones={crearAccionesEquipo(datos.campaniaId)} />
+          <Suspense fallback={null}>
+            <EquipoVista datos={datos} acciones={crearAccionesEquipo(datos.campaniaId)} />
+          </Suspense>
         </SeccionHu>
       </ContenidoPestana>
     );

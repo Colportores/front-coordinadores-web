@@ -43,6 +43,12 @@ export function crearAccionesEquipo(campaniaId: string): AccionesEquipo {
       if (!quitar) return { ok: false, mensaje: "Todavía no se puede quitar a alguien de la campaña desde el panel." };
       return quitar.call(fuenteEquipo, campaniaId, colportorId);
     },
+    async quitadosDeLaCampania() {
+      "use server";
+      const leer = fuenteEquipo.quitadosDeLaCampania;
+      if (!leer) return { ok: false, causa: "error" };
+      return leer.call(fuenteEquipo, campaniaId);
+    },
     async obtenerFicha(colportor) {
       "use server";
       return pedirFichaDeLaSesion(colportor);

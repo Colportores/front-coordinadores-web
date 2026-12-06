@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button } from "@/components/ui/button";
 import type { ColportorDeFicha, ResultadoFicha } from "@/datos/equipo/ficha/contrato";
 import { FichaDelColportor } from "@/features/equipo/ficha/FichaDelColportor";
+import { TEXTO_FICHA_NO_DISPONIBLE, useFichaEnLaUrl } from "@/features/equipo/ficha/ficha-en-la-url";
 import type { ResultadoTablero, TableroDelDia } from "@/datos/inicio";
 import { useAjustesDeInicio } from "@/features/inicio/ajustes";
 import { BarraDeCiudades, ListaDeCiudades } from "@/features/inicio/ListaDeCiudades";
@@ -70,7 +71,16 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
   const [dia, setDia] = useState(inicial.fecha);
   const [carga, setCarga] = useState<Carga>({ tipo: "listo", tablero: inicial });
   // La ficha abierta: a la derecha de la lista de ciudades, en lugar del tablero; «‹ Volver a Inicio» vuelve a la misma elección y día.
-  const [ficha, setFicha] = useState<ColportorDeFicha | null>(null);
+  // Tiene su propia dirección (`/inicio?ficha=<id>`): «Atrás» la cierra y recargar la deja abierta.
+  const quienEs = useCallback(
+    (id: string) => {
+      const todos = [...inicial.ciudades.flatMap((c) => c.colportores), ...inicial.sinZona];
+      const c = todos.find((x) => x.id === id);
+      return c && acciones.obtenerFicha ? { id: c.id, nombre: c.nombre } : null;
+    },
+    [inicial.ciudades, inicial.sinZona, acciones.obtenerFicha],
+  );
+  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha, noDisponible: fichaNoDisponible } = useFichaEnLaUrl(quienEs, acciones.obtenerFicha !== undefined);
   const [ajustes, guardar] = useAjustesDeInicio();
   const pedido = useRef(0);
   const focoPendiente = useRef<string | null>(null);
@@ -129,14 +139,14 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
     : "";
 
   const obtenerFicha = acciones.obtenerFicha;
-  const alAbrirFicha = obtenerFicha ? (c: ColportorDeFicha) => setFicha(c) : undefined;
+  const alAbrirFicha = obtenerFicha ? abrirLaFicha : undefined;
   function volverDeLaFicha() {
     if (ficha) focoPendiente.current = `ficha:${ficha.id}`;
-    setFicha(null);
+    cerrarLaFicha();
   }
   // Elegir otra ciudad con la ficha abierta vuelve al tablero de esa ciudad.
   function elegirSeleccion(s: Seleccion) {
-    setFicha(null);
+    cerrarLaFicha();
     guardar({ seleccion: s });
   }
 
@@ -198,6 +208,11 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
                 Ver equipo →
               </Link>
             </div>
+          </div>
+
+          {/* Un vínculo con una ficha que ya no existe: se dice, y el tablero queda como estaba. */}
+          <div aria-live="polite">
+            {fichaNoDisponible && <p className="rounded-control bg-alerta-fondo px-3 py-2 text-cuerpo font-medium text-alerta [overflow-wrap:anywhere]">{TEXTO_FICHA_NO_DISPONIBLE}</p>}
           </div>
 
           {carga.tipo === "cargando" && (

@@ -40,6 +40,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  // La dirección también es de cada test: la ficha abierta vive en `?ficha=<id>` y no se arrastra al siguiente.
+  window.history.replaceState(null, "", "/");
   // Ninguna inscripción sin contestar de un test se arrastra al siguiente (ni su aviso de cerrar la pestaña).
   reiniciarTrabajoPendiente();
   try {

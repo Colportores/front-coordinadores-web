@@ -70,7 +70,8 @@ function base(listas: Record<string, unknown[]>, falla?: { rpc: string; desplaza
   const llamarRpc = vi.fn<(nombre: string, argumentos: Record<string, unknown>) => Promise<unknown>>(async (nombre, argumentos) => {
     if (nombre === "mi_perfil") return [{ usuario_id: "m", nombre: "Mariana", apellido: "Pérez" }];
     if (nombre === "campanias_del_coordinador") return [campania];
-    if (nombre === "carreras_de_beca" || nombre === "becas_de_campania") throw new ErrorSupabase("Could not find the function", 404, "PGRST202");
+    // Sin la 0224 publicada (los quitados de la campaña): el filtro «Dados de baja» queda con las cuentas dadas de baja, como antes.
+    if (nombre === "carreras_de_beca" || nombre === "becas_de_campania" || nombre === "inscripciones_dadas_de_baja_de_la_campania") throw new ErrorSupabase("Could not find the function", 404, "PGRST202");
     const lista = listas[nombre];
     if (!lista) throw new Error(`RPC inesperada: ${nombre}`);
     const limite = (argumentos.p_limite as number | undefined) ?? 1000;

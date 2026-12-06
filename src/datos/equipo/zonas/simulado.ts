@@ -433,6 +433,7 @@ function casasSimuladas(zona: ZonaDeCiudad, ciudad: CiudadDeCampania): CasaDeCiu
       estado,
       // Sin sortear: no mueve el resto de las casas simuladas. Las casas sin estado no tienen fecha.
       ultimoCambio: estado === "SIN_VISITA" ? null : haceDias((casas.length * 7) % 45),
+      ultimaVisita: estado === "SIN_VISITA" ? null : haceDias((casas.length * 7) % 45),
       zonaIds: [zona.id],
       ...origenSimulado(casas.length + 1, ciudad),
     });
@@ -456,6 +457,7 @@ function casasSimuladasSinZona(ciudad: CiudadDeCampania): CasaDeCiudad[] {
       tipo: tipo < 0.84 ? "CASA" : tipo < 0.94 ? "NEGOCIO" : "EDIFICIO",
       estado,
       ultimoCambio: estado === "SIN_VISITA" ? null : haceDias((casas.length * 5) % 30),
+      ultimaVisita: estado === "SIN_VISITA" ? null : haceDias((casas.length * 5) % 30),
       zonaIds: [],
       ...origenSimulado(casas.length + 1, ciudad),
     });

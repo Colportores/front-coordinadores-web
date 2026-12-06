@@ -13,16 +13,19 @@ import type {
   ResultadoAcompanantes,
   ResultadoBeca,
   ResultadoJornadas,
+  ResultadoQuitados,
   ResultadoQuitarDeCampania,
   ZonaAnterior,
 } from "@/datos/equipo/contrato";
 import { LARGO_MAXIMO_NOTA } from "@/datos/equipo/contrato";
 import { asignarTipoDeBecaRpc, elegirCarreraRpc, leerBecas } from "@/datos/equipo/becas-rpc";
+import { diaEnMontevideo } from "@/datos/cuentas/fechas";
 import { bajaDeCuentaDe } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisoria";
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
   booleano,
+  booleanoONulo,
   cadena,
   cadenaONula,
   filas,
@@ -138,6 +141,43 @@ function cargadoPorDe(rpc: string, fila: Objeto, yo: string | null): CargadoPor 
   return nombre === "" ? null : { esVos: false, nombre };
 }
 
+const RPC_QUITADOS = "inscripciones_dadas_de_baja_de_la_campania";
+/** Lo que deja la lectura de los quitados cuando falló (y no es que la base no tenga la función). */
+const QUITADOS_NO_LEIDOS = Symbol("quitados-no-leidos");
+
+/**
+ * Alguien a quien se quitó de la campaña (0224), como una fila de Equipo: sin zona de hoy, con la última que tuvo como «zona
+ * anterior» (de su alta a su baja) y sin acompañamientos ni casas que contar. Su ciudad es la de esa última zona; si no está entre las de la
+ * campaña, figura con los que no tienen zona.
+ */
+function aQuitado(fila: Objeto): ColportorDeEquipo {
+  const rpc = RPC_QUITADOS;
+  const ciudadId = cadenaONula(rpc, fila, "ciudad_id");
+  const instante = (campo: string) => {
+    const valor = cadena(rpc, fila, campo);
+    const diaDeLaBase = diaEnMontevideo(valor);
+    if (diaDeLaBase === null) throw new RespuestaInesperada(rpc, `\`${campo}\` no es una fecha (${valor})`);
+    return diaDeLaBase;
+  };
+  const alta = instante("alta_en");
+  const baja = instante("baja_en");
+  const zonaNombre = cadenaONula(rpc, fila, "zona_nombre");
+  const cuenta = bajaDeCuentaDe(rpc, fila);
+  return {
+    id: cadena(rpc, fila, "usuario_id"),
+    nombre: nombreVisible(cadena(rpc, fila, "nombre"), cadena(rpc, fila, "apellido"), CUENTA_SIN_NOMBRE),
+    ciudadId,
+    zonaActual: null,
+    zonasAnteriores:
+      zonaNombre === null ? [] : [{ nombre: zonaNombre, desde: alta, hasta: baja, eliminada: booleanoONulo(rpc, fila, "zona_eliminada") ?? false, inicial: false }],
+    casasRegistradas: 0,
+    acompanamientos: [],
+    contadoDesde: alta,
+    quitadoDeLaCampania: { alta, baja },
+    ...(cuenta ? { cuentaDadaDeBaja: cuenta } : {}),
+  };
+}
+
 function aAnterior(rpc: string, tramo: Objeto): ZonaAnterior {
   return {
     nombre: cadena(rpc, tramo, "nombre"),
@@ -222,7 +262,7 @@ type FuentePestana = Pick<
   | "elegirCarrera"
   | "asignarTipoDeBeca"
 > &
-  Required<Pick<FuenteDatosEquipo, "quitarDeCampania">>;
+  Required<Pick<FuenteDatosEquipo, "quitarDeCampania" | "quitadosDeLaCampania">>;
 
 export function crearFuentePestanaRpc(
   cliente: ClienteRpc,
@@ -251,12 +291,20 @@ export function crearFuentePestanaRpc(
           }),
           // Las becas (`becas-rpc.ts`): sin sus RPC publicadas o con la campaña terminada vienen en null (sin pestaña «Becas»).
           leerBecas(cliente, campania.id),
+          // Los quitados de la campaña (0224): solo los usa el filtro «Dados de baja», así que su falla no tira la pestaña. Sin la RPC
+          // publicada, `undefined`: el filtro muestra solo las cuentas dadas de baja, como antes. Con otra falla (la sesión vencida sigue
+          // siendo de toda la pestaña), `QUITADOS_NO_LEIDOS`: el filtro avisa y ofrece «Reintentar»; nunca una lista vacía por una caída.
+          llamarRpcPorPaginas(cliente, RPC_QUITADOS, argumentos).catch((error: unknown) => {
+            if (laRpcNoExiste(error)) return undefined;
+            if (causaDe(error) === "sesion-vencida") throw error;
+            return QUITADOS_NO_LEIDOS;
+          }),
         ]);
       } catch (error) {
         if (campaniaYaNoVigente(error)) return null;
         throw error;
       }
-      const [ciudadesCrudas, colportoresCrudos, historialCrudo, tablaCruda, yo, inscriptosCrudos, becas] = respuestas as [
+      const [ciudadesCrudas, colportoresCrudos, historialCrudo, tablaCruda, yo, inscriptosCrudos, becas, quitadosCrudos] = respuestas as [
         unknown,
         unknown,
         unknown,
@@ -264,6 +312,7 @@ export function crearFuentePestanaRpc(
         string | null,
         unknown,
         DatosDeBecas | null,
+        unknown,
       ];
 
       const rpcInscriptos = "colportores_de_campania";
@@ -318,6 +367,12 @@ export function crearFuentePestanaRpc(
         };
       });
 
+      const quitadosNoLeidos = quitadosCrudos === QUITADOS_NO_LEIDOS;
+      const quitados =
+        quitadosCrudos === undefined || quitadosNoLeidos
+          ? undefined
+          : filas(RPC_QUITADOS, quitadosCrudos).map(aQuitado);
+
       return {
         campaniaId: campania.id,
         campania: campania.nombre,
@@ -327,11 +382,27 @@ export function crearFuentePestanaRpc(
         hoy: hoyEnMontevideo(ahora()),
         ciudades: Array.from(ciudades.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
         colportores,
+        ...(quitados ? { quitados } : {}),
+        ...(quitadosNoLeidos ? { quitadosNoLeidos: true } : {}),
         solicitudesPendientes: 0,
         becas,
         // `quitar_de_campania()` ya está publicada (0192): la fila ofrece «Quitar de la campaña».
         sePuedeQuitar: true,
       };
+    },
+
+    async quitadosDeLaCampania(campaniaId): Promise<ResultadoQuitados> {
+      // El id viene del navegador (atado a la acción): si no es una campaña, no hay a quién leer.
+      if (!UUID.test(campaniaId)) return { ok: false, causa: "error" };
+      try {
+        const crudas = await llamarRpcPorPaginas(cliente, RPC_QUITADOS, { p_campania_id: campaniaId });
+        return { ok: true, quitados: crudas.map(aQuitado) };
+      } catch (error) {
+        if (error instanceof RespuestaInesperada || laRpcNoExiste(error)) return { ok: false, causa: "error" };
+        const causa = causaDe(error);
+        if (causa === "sesion-vencida") return { ok: false, causa: "sesion-vencida" };
+        return { ok: false, causa: causa === "rechazo" ? "error" : "sin-conexion" };
+      }
     },
 
     async elegirCarrera(campaniaId, colportorId, carreraId): Promise<ResultadoBeca> {

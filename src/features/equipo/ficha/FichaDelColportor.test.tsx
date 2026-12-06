@@ -164,7 +164,7 @@ describe("33 · F · 02 · desde Inicio, «Campaña»", () => {
     expect(await screen.findByRole("button", { name: "‹ Volver a Inicio" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Campaña" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Primavera 2026 · del 01/09 a hoy")).toBeInTheDocument();
-    expect(screen.getByText("de 212 casas en su zona")).toBeInTheDocument();
+    expect(screen.getByText("casas visitadas · 212 en su zona")).toBeInTheDocument();
     expect(screen.getByText("29%")).toBeInTheDocument();
     expect(screen.getByText("$U 34.500 de $U 118.900")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Por semana" })).toBeInTheDocument();
@@ -373,6 +373,63 @@ describe("33 · F · 07 · colportor dado de baja, solo lectura", () => {
 
     expect(await screen.findByText("Se muestra cuando se conecten los cobros")).toBeInTheDocument();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
+  });
+});
+
+describe("33 · F · 07 · quien se quitó de la campaña (#254)", () => {
+  const AGUSTIN = { id: "quitado-agustin-barreto", nombre: "Agustín Barreto" };
+
+  it("«del 01/09 al 13/10», solo lectura, su última zona y las cifras hasta el día en que se lo quitó", async () => {
+    abrir(acciones([{ ok: true, ficha: await fichaDe("Agustín Barreto", AGUSTIN.id) }]), { colportor: AGUSTIN });
+
+    expect(await screen.findByText("Dado de baja el 13/10")).toBeInTheDocument();
+    expect(screen.getByText("Rivera · Departamento Rivera · Primavera 2026 · del 01/09 al 13/10")).toBeInTheDocument();
+    expect(screen.getByText(/Se quitó a Agustín Barreto de la campaña el 13\/10\. La ficha es de solo lectura: sus casas, visitas, ventas y cobros se conservan y siguen contando en Reportes y en Cuentas\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Campaña" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/^Primavera 2026 · del 01\/09 al 13\/10$/)).toBeInTheDocument();
+    expect(screen.getByText("SU ÚLTIMA ZONA · LAGUNÓN")).toBeInTheDocument();
+    expect(screen.getByText("cómo quedó cada casa al darse de baja")).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: /S7 · 12\/10/ })).toHaveTextContent("hasta el 13/10");
+    // No hay una semana «en curso» ni una jornada «en jornada desde»: es lo último que hizo.
+    expect(screen.queryByText(/en curso/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/en jornada desde/)).not.toBeInTheDocument();
+  });
+
+  it("«Esta semana» dice que es su última semana en la campaña", async () => {
+    const usuario = userEvent.setup();
+    abrir(acciones([{ ok: true, ficha: await fichaDe("Agustín Barreto", AGUSTIN.id) }]), { colportor: AGUSTIN });
+
+    await usuario.click(await screen.findByRole("button", { name: "Esta semana" }));
+
+    expect(screen.getByText("Su última semana en la campaña: S7 (12/10 a 13/10)")).toBeInTheDocument();
+  });
+
+  it("si además eliminó su cuenta, el aviso dice las dos cosas y la fecha de la ficha es la de la campaña", async () => {
+    const base = await fichaDe("Agustín Barreto", AGUSTIN.id);
+    abrir(acciones([{ ok: true, ficha: { ...base, cuentaDadaDeBaja: { origen: "PROPIA", en: "2026-11-02" } } }]), { colportor: AGUSTIN });
+
+    expect(await screen.findByText(/Se quitó a Agustín Barreto de la campaña el 13\/10\. Agustín Barreto eliminó su cuenta el 02\/11\. La ficha es de solo lectura/)).toBeInTheDocument();
+    expect(screen.getByText("Dado de baja el 13/10")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["se dio de baja después", { nombre: "Lagunón", eliminada: true }, "Su última zona, Lagunón, se dio de baja: ya no hay mapa que mostrar."],
+    ["nunca tuvo zona", null, "No llegó a tener zona asignada."],
+  ] as const)("sin mapa porque la zona %s, lo dice con su motivo", async (_caso, ultimaZona, texto) => {
+    const base = await fichaDe("Agustín Barreto", AGUSTIN.id);
+    abrir(acciones([{ ok: true, ficha: { ...base, mapa: null, ultimaZona } }]), { colportor: AGUSTIN });
+
+    expect(await screen.findByText(texto)).toBeInTheDocument();
+    expect(screen.queryByText("Todavía no tiene zona asignada.")).not.toBeInTheDocument();
+  });
+
+  it("quien se quitó antes de su primera jornada: lo dice y no ofrece asignarle una zona", async () => {
+    const base = await fichaDe("Agustín Barreto", AGUSTIN.id);
+    abrir(acciones([{ ok: true, ficha: { ...base, mapa: null, ultimaZona: null, sinJornadas: true } }]), { colportor: AGUSTIN });
+
+    expect(await screen.findByRole("heading", { level: 3, name: "Agustín no llegó a tener jornadas" })).toBeInTheDocument();
+    expect(screen.getByText(/Se quitó a Agustín Barreto de la campaña el 13\/10 antes de su primera jornada\. La ficha es de solo lectura/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Asignar zona" })).not.toBeInTheDocument();
   });
 });
 

@@ -59,8 +59,8 @@ export function CapaDeCasas({ casas, zonas, tocables, estado }: Props) {
   const direccion = elegida?.direccion?.trim() || null;
   const registradaPor = elegida?.registradaPor?.trim() || null;
   const deLaFicha = casas.tarjeta === "ficha";
-  // Ficha (33 · F · 01): «Última visita: lun 19/10». La base guarda cuándo cambió el estado de la casa; sin fecha no va la línea.
-  const diaDelUltimoCambio = elegida?.ultimoCambio ? diaEnMontevideo(elegida.ultimoCambio) : null;
+  // Ficha (33 · F · 01): «Última visita: lun 19/10», la fecha de la última visita a la casa (0224), no la del último cambio de estado; sin fecha no va la línea.
+  const diaDeLaUltimaVisita = elegida?.ultimaVisita ? diaEnMontevideo(elegida.ultimaVisita) : null;
   const ordenados = useMemo(() => enOrdenDeLectura(visibles), [visibles]);
   const botones = useRef(new Map<string, HTMLButtonElement>());
   const [activoElegido, setActivoElegido] = useState<string | null>(null);
@@ -164,7 +164,7 @@ export function CapaDeCasas({ casas, zonas, tocables, estado }: Props) {
                 <span className="text-cuerpo text-tinta-2">
                   {estadoVisual(elegida.estado).nombre} · {textoDeTipo(elegida.tipo).toLowerCase()}
                 </span>
-                {diaDelUltimoCambio === null ? null : <span className="text-chico text-tinta-suave">Última visita: {diaConSemana(diaDelUltimoCambio)}</span>}
+                {diaDeLaUltimaVisita === null ? null : <span className="text-chico text-tinta-suave">Última visita: {diaConSemana(diaDeLaUltimaVisita)}</span>}
               </>
             ) : (
               <>
