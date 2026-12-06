@@ -830,7 +830,7 @@ describe("los quitados de la campaña (0224, #254)", () => {
       completas({
         inscripciones_dadas_de_baja_de_la_campania: [
           quitado({ zona_eliminada: true }),
-          quitado({ usuario_id: ROCIO, zona_id: null, zona_nombre: null, ciudad_id: null, ciudad_nombre: null, cuenta_dada_de_baja_en: "2026-11-02T15:00:00+00:00", cuenta_dada_de_baja_origen: "ADMIN" }),
+          quitado({ usuario_id: ROCIO, zona_id: null, zona_nombre: null, zona_eliminada: null, ciudad_id: null, ciudad_nombre: null, cuenta_dada_de_baja_en: "2026-11-02T15:00:00+00:00", cuenta_dada_de_baja_origen: "ADMIN" }),
         ],
       }),
     );

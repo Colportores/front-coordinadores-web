@@ -63,7 +63,7 @@ describe("las cinco cifras", () => {
     const kpis = kpisDe("campania", periodo({ casasVisitadas: 188, visitas: 412, presentaciones: 163, ventas: 52, montoPesos: 118900, porCobrarPesos: 34500, porCobrarPorcentaje: 29, anterior: null }), "2026-09-01");
 
     expect(kpis.map((k) => [k.valor, k.cambio, k.nota])).toEqual([
-      ["188", "", "de 212 casas en su zona"],
+      ["188", "", "casas visitadas · 212 en su zona"],
       ["412", "", "desde el 01/09"],
       ["163", "", "entrevistas hechas"],
       ["52", "", "$U 118.900"],
@@ -76,6 +76,13 @@ describe("las cinco cifras", () => {
 
     expect(k).toMatchObject({ valor: "—", cambio: "" });
     expect(k.nota).toMatch(/cobros/);
+  });
+
+  it("«N casas visitadas · M en su zona»: N puede pasar de M (cuenta también las casas de fuera de su zona actual)", () => {
+    const kpis = kpisDe("campania", periodo({ casasVisitadas: 230, casasEnLaZona: 212, anterior: null }), "2026-09-01");
+
+    expect([kpis[0].valor, kpis[0].nota]).toEqual(["230", "casas visitadas · 212 en su zona"]);
+    expect(kpis[0].nota).not.toMatch(/\bde 212\b/);
   });
 
   it("sin zona no inventa «casas en su zona»", () => {

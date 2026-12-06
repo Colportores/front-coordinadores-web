@@ -164,7 +164,7 @@ describe("33 · F · 02 · desde Inicio, «Campaña»", () => {
     expect(await screen.findByRole("button", { name: "‹ Volver a Inicio" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Campaña" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Primavera 2026 · del 01/09 a hoy")).toBeInTheDocument();
-    expect(screen.getByText("de 212 casas en su zona")).toBeInTheDocument();
+    expect(screen.getByText("casas visitadas · 212 en su zona")).toBeInTheDocument();
     expect(screen.getByText("29%")).toBeInTheDocument();
     expect(screen.getByText("$U 34.500 de $U 118.900")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Por semana" })).toBeInTheDocument();

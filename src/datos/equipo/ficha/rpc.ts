@@ -16,7 +16,7 @@ import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisori
 import { ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import { llamarRpcPorPaginas } from "@/datos/supabase/paginas";
 import {
-  booleano,
+  booleanoONulo,
   cadena,
   cadenaONula,
   filas,
@@ -459,7 +459,9 @@ export function crearFuenteFichaRpc(
         : null;
       // La zona que se dio de baja después ya no tiene mapa que dibujar.
       const zonaEliminada =
-        quitado !== null && booleano(RPC_QUITADOS, persona, "zona_eliminada");
+        // Quien se quitó sin haber tenido zona trae `zona_eliminada` en null (0224): no hay zona que se haya dado de baja.
+        quitado !== null &&
+        (booleanoONulo(RPC_QUITADOS, persona, "zona_eliminada") ?? false);
       const mapa = zonaEliminada
         ? null
         : await mapaDe(zonas, campania.id, zonaId, zonaDesde);

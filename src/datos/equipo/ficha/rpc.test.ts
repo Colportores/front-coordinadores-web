@@ -446,7 +446,7 @@ describe("la ficha del colportor contra las RPC", () => {
       expect(eliminada).toMatchObject({ mapa: null, ultimaZona: { nombre: "Centro", eliminada: true } });
 
       const sinZona = await crear(
-        sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ zona_id: null, zona_nombre: null, ciudad_id: null, ciudad_nombre: null })] }),
+        sinInscripcion({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ zona_id: null, zona_nombre: null, zona_eliminada: null, ciudad_id: null, ciudad_nombre: null })] }),
       ).fuente.obtenerFicha({ id: LUCIA, nombre: "A" });
       expect(sinZona).toMatchObject({ mapa: null, ultimaZona: null, ciudad: null });
     });

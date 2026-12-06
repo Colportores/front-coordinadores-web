@@ -24,6 +24,7 @@ import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisori
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
   booleano,
+  booleanoONulo,
   cadena,
   cadenaONula,
   filas,
@@ -165,7 +166,7 @@ function aQuitado(fila: Objeto): ColportorDeEquipo {
     ciudadId,
     zonaActual: null,
     zonasAnteriores:
-      zonaNombre === null ? [] : [{ nombre: zonaNombre, desde: alta, hasta: baja, eliminada: booleano(rpc, fila, "zona_eliminada"), inicial: false }],
+      zonaNombre === null ? [] : [{ nombre: zonaNombre, desde: alta, hasta: baja, eliminada: booleanoONulo(rpc, fila, "zona_eliminada") ?? false, inicial: false }],
     casasRegistradas: 0,
     acompanamientos: [],
     contadoDesde: alta,

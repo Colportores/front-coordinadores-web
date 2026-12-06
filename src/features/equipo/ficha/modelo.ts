@@ -103,7 +103,8 @@ export function kpisDe(
         ? contra(enLaZona ?? "casas distintas")
         : c.casasEnLaZona === null
           ? "casas distintas"
-          : `de ${c.casasEnLaZona} casas en su zona`,
+          // «188 casas visitadas · 212 en su zona», no «188 de 212»: N cuenta todas las casas que visitó, también las de fuera de su zona actual.
+          : `casas visitadas · ${c.casasEnLaZona} en su zona`,
     },
     {
       clave: "visitas",
