@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button } from "@/components/ui/button";
 import type { ColportorDeFicha, ResultadoFicha } from "@/datos/equipo/ficha/contrato";
 import { FichaDelColportor } from "@/features/equipo/ficha/FichaDelColportor";
-import { useFichaEnLaUrl } from "@/features/equipo/ficha/ficha-en-la-url";
+import { TEXTO_FICHA_NO_DISPONIBLE, useFichaEnLaUrl } from "@/features/equipo/ficha/ficha-en-la-url";
 import type { ResultadoTablero, TableroDelDia } from "@/datos/inicio";
 import { useAjustesDeInicio } from "@/features/inicio/ajustes";
 import { BarraDeCiudades, ListaDeCiudades } from "@/features/inicio/ListaDeCiudades";
@@ -80,7 +80,7 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
     },
     [inicial.ciudades, inicial.sinZona, acciones.obtenerFicha],
   );
-  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha } = useFichaEnLaUrl(quienEs);
+  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha, noDisponible: fichaNoDisponible } = useFichaEnLaUrl(quienEs, acciones.obtenerFicha !== undefined);
   const [ajustes, guardar] = useAjustesDeInicio();
   const pedido = useRef(0);
   const focoPendiente = useRef<string | null>(null);
@@ -208,6 +208,11 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
                 Ver equipo →
               </Link>
             </div>
+          </div>
+
+          {/* Un vínculo con una ficha que ya no existe: se dice, y el tablero queda como estaba. */}
+          <div aria-live="polite">
+            {fichaNoDisponible && <p className="rounded-control bg-alerta-fondo px-3 py-2 text-cuerpo font-medium text-alerta [overflow-wrap:anywhere]">{TEXTO_FICHA_NO_DISPONIBLE}</p>}
           </div>
 
           {carga.tipo === "cargando" && (

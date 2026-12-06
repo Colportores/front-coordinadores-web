@@ -77,13 +77,35 @@ describe("#254 · la ficha del colportor tiene su dirección en Equipo", () => {
     expect(screen.getByRole("button", { name: "‹ Volver a Equipo" })).toBeInTheDocument();
   });
 
-  it("un vínculo con una persona que ya no está en la campaña muestra la tabla, sin ficha vacía", () => {
+  it("un vínculo con una persona que ya no está en la campaña muestra la tabla y dice «Esa ficha ya no está disponible.», sin dejar el parámetro", () => {
     window.history.replaceState(null, "", "/equipo?ficha=no-esta");
 
     render(<EquipoVista datos={datos()} acciones={acciones()} />);
 
     expect(screen.getByRole("table", { name: "Zonas de cada colportor" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Volver a Equipo/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Esa ficha ya no está disponible.")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("el aviso se va al abrir una ficha que sí está", async () => {
+    window.history.replaceState(null, "", "/equipo?ficha=no-esta");
+    const usuario = userEvent.setup();
+    render(<EquipoVista datos={datos()} acciones={acciones()} />);
+
+    await usuario.click(screen.getByRole("button", { name: "Emiliano Sosa" }));
+
+    await screen.findByRole("heading", { level: 2, name: "Emiliano Sosa" });
+    expect(screen.queryByText("Esa ficha ya no está disponible.")).not.toBeInTheDocument();
+  });
+
+  it("sin la acción de la ficha, un vínculo no avisa nada", () => {
+    window.history.replaceState(null, "", "/equipo?ficha=no-esta");
+    const sinFicha = { ...acciones(), obtenerFicha: undefined } as AccionesEquipo;
+
+    render(<EquipoVista datos={datos()} acciones={sinFicha} />);
+
+    expect(screen.queryByText("Esa ficha ya no está disponible.")).not.toBeInTheDocument();
   });
 
   it("elegir otra ciudad con la ficha abierta la cierra y saca el parámetro", async () => {

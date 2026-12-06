@@ -43,6 +43,10 @@ export function EquipoVistaLocal({ datos }: { datos: DatosEquipoPorCiudad }) {
         if (!fuente.quitarDeCampania) return { ok: false, mensaje: "Todavía no se puede quitar a alguien de la campaña desde el panel." };
         return fuente.quitarDeCampania(datos.campaniaId, colportorId);
       },
+      quitadosDeLaCampania: async () => {
+        const fuente = await fuenteSimulada();
+        return fuente.quitadosDeLaCampania ? fuente.quitadosDeLaCampania(datos.campaniaId) : { ok: false, causa: "error" };
+      },
       obtenerFicha: async (colportor) => ({ ok: true, ficha: await (await simuladaDeLaFicha()).obtenerFicha(colportor) }),
     }),
     [datos.campaniaId],

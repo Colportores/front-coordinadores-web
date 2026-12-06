@@ -59,6 +59,16 @@ describe("#254 · la ficha del colportor tiene su dirección en Inicio", () => {
     expect(screen.getByRole("button", { name: "Sofía Cabral" })).toBeInTheDocument();
   });
 
+  it("un vínculo con una persona que no está dice «Esa ficha ya no está disponible.», deja el tablero y saca el parámetro", async () => {
+    window.history.replaceState(null, "", "/inicio?ficha=no-esta");
+
+    await montar();
+
+    expect(screen.getByText("Esa ficha ya no está disponible.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lucía Fernández" })).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
   it("recargar con `?ficha=<id>` la deja abierta, en «Campaña», de esa persona", async () => {
     const { usuario } = await montar();
     await usuario.click(screen.getByRole("button", { name: "Lucía Fernández" }));

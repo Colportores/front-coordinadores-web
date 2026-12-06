@@ -849,11 +849,62 @@ describe("los quitados de la campaña (0224, #254)", () => {
     expect((await crearFuentePestanaRpc(nadie.cliente, AHORA).obtenerEquipoPorCiudad())?.quitados).toEqual([]);
   });
 
-  it("una caída al leerlos no se toma por «nadie»: la vista falla entera", async () => {
-    const caida = new ErrorSupabase("upstream", 503);
-    const { cliente } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: caida }));
+  it.each([
+    ["una caída del servidor", new ErrorSupabase("upstream", 503)],
+    ["un permiso negado", new ErrorSupabase("Solo el coordinador", 403, "42501")],
+    ["una falla de red", new TypeError("fetch failed")],
+  ])("%s al leerlos no tira la pestaña ni se toma por «nadie»: Equipo carga y marca que no se pudieron leer", async (_caso, falla) => {
+    const { cliente } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: falla }));
 
-    await expect(crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad()).rejects.toBe(caida);
+    const datos = await crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad();
+
+    expect(datos?.colportores.map((c) => c.id)).toEqual([EMILIANO]);
+    expect(datos?.quitados).toBeUndefined();
+    expect(datos?.quitadosNoLeidos).toBe(true);
+  });
+
+  it("una sesión vencida sí es de toda la pestaña: sale como excepción", async () => {
+    const vencida = new ErrorSupabase("JWT expired", 401, "PGRST301");
+    const { cliente } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: vencida }));
+
+    await expect(crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad()).rejects.toBe(vencida);
+  });
+
+  it("leídos o sin la función, no marca `quitadosNoLeidos`", async () => {
+    const leidos = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: [quitado()] }));
+    expect((await crearFuentePestanaRpc(leidos.cliente, AHORA).obtenerEquipoPorCiudad())?.quitadosNoLeidos).toBeUndefined();
+    const sinFuncion = clienteCon(completas());
+    expect((await crearFuentePestanaRpc(sinFuncion.cliente, AHORA).obtenerEquipoPorCiudad())?.quitadosNoLeidos).toBeUndefined();
+  });
+
+  describe("quitadosDeLaCampania (el «Reintentar» del filtro)", () => {
+    it("vuelve a leerlos de la campaña que se le pasa", async () => {
+      const { cliente, llamarRpc } = clienteCon({ inscripciones_dadas_de_baja_de_la_campania: [quitado()] });
+
+      const r = await crearFuentePestanaRpc(cliente, AHORA).quitadosDeLaCampania(CAMPANIA);
+
+      expect(r).toMatchObject({ ok: true, quitados: [{ id: SANTIAGO, nombre: "Agustín Barreto", quitadoDeLaCampania: { alta: "2026-09-01", baja: "2026-10-13" } }] });
+      expect(llamarRpc).toHaveBeenCalledWith("inscripciones_dadas_de_baja_de_la_campania", expect.objectContaining({ p_campania_id: CAMPANIA }));
+    });
+
+    it.each([
+      ["sin conexión", new TypeError("fetch failed"), "sin-conexion"],
+      ["un 503", new ErrorSupabase("upstream", 503), "sin-conexion"],
+      ["la sesión vencida", new ErrorSupabase("JWT expired", 401, "PGRST301"), "sesion-vencida"],
+      ["un permiso negado", new ErrorSupabase("Solo el coordinador", 403, "42501"), "error"],
+      ["la función que no existe", new ErrorSupabase("Could not find the function", 404, "PGRST202"), "error"],
+    ] as const)("%s vuelve como `ok: false`, no como excepción", async (_caso, falla, causa) => {
+      const { cliente } = clienteCon({ inscripciones_dadas_de_baja_de_la_campania: falla });
+
+      expect(await crearFuentePestanaRpc(cliente, AHORA).quitadosDeLaCampania(CAMPANIA)).toEqual({ ok: false, causa });
+    });
+
+    it("un id que no es una campaña no llama a la base", async () => {
+      const { cliente, llamarRpc } = clienteCon({});
+
+      expect(await crearFuentePestanaRpc(cliente, AHORA).quitadosDeLaCampania("no-es-un-id")).toEqual({ ok: false, causa: "error" });
+      expect(llamarRpc).not.toHaveBeenCalled();
+    });
   });
 
   it("una fecha que no es una fecha es una respuesta inesperada", async () => {

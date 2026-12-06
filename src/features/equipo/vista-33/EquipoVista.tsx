@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import type { AccionesEquipo } from "./acciones";
 import { DialogoQuitarDeCampania } from "./DialogoQuitarDeCampania";
 import { FichaDelColportor } from "../ficha/FichaDelColportor";
-import { useFichaEnLaUrl } from "../ficha/ficha-en-la-url";
+import { TEXTO_FICHA_NO_DISPONIBLE, useFichaEnLaUrl } from "../ficha/ficha-en-la-url";
 import { FranjaPendientes, type Pendiente } from "./FranjaPendientes";
 import { ListaDeCiudades, RielDeCiudades } from "./ListaDeCiudades";
 import {
@@ -32,9 +32,10 @@ import { type AlAbrirFicha } from "./NombreDelColportor";
 import type { AcompanamientoRegistrado } from "./RegistrarAcompanamiento";
 import { TablaAcompanamientos } from "./TablaAcompanamientos";
 import { TablaBecas } from "./TablaBecas";
-import { TablaZonas } from "./TablaZonas";
+import { CLASE_BOTON_SECUNDARIO, TablaZonas } from "./TablaZonas";
 import { useUnidadDeAvance } from "./unidad-de-avance";
 import { useBecas } from "./useBecas";
+import { TEXTO_QUITADOS_NO_LEIDOS, useQuitadosDeLaCampania } from "./useQuitadosDeLaCampania";
 import { useQuitarDeCampania, type FocoTrasQuitar } from "./useQuitarDeCampania";
 import { useVistaDeBecas } from "./useVistaDeBecas";
 
@@ -66,11 +67,11 @@ function conRegistrados(datos: DatosEquipoPorCiudad, registrados: Record<string,
  * HU-AUTH-013: están en las tres tablas como cualquiera) y, en «Zonas», a quienes se quitó de la campaña (0224, #254), para abrir su
  * ficha de solo lectura. Los quitados no tienen becas ni acompañamientos que mostrar: solo figuran en «Zonas».
  */
-function soloDeBaja(datos: DatosEquipoPorCiudad, activo: boolean, conQuitados: boolean): DatosEquipoPorCiudad {
+function soloDeBaja(datos: DatosEquipoPorCiudad, activo: boolean, quitados: ColportorDeEquipo[] | undefined): DatosEquipoPorCiudad {
   if (!activo) return datos;
   return {
     ...datos,
-    colportores: [...datos.colportores.filter((c) => c.cuentaDadaDeBaja), ...(conQuitados ? (datos.quitados ?? []) : [])],
+    colportores: [...datos.colportores.filter((c) => c.cuentaDadaDeBaja), ...(quitados ?? [])],
   };
 }
 
@@ -137,14 +138,16 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   const [dadosDeBaja, setDadosDeBaja] = useState(false);
   // La ficha abierta (vista 33 · F): a la derecha, en lugar de la tabla; la lista de ciudades, la pestaña y el filtro quedan como estaban.
   // Tiene su propia dirección (`/equipo?ficha=<id>`): «Atrás» la cierra y recargar la deja abierta.
+  const leidos = useQuitadosDeLaCampania(datos, acciones);
+  const quitadosDeLaCampania = leidos.quitados;
   const quienEs = useCallback(
     (id: string) => {
-      const c = [...datos.colportores, ...(datos.quitados ?? [])].find((x) => x.id === id);
+      const c = [...datos.colportores, ...(quitadosDeLaCampania ?? [])].find((x) => x.id === id);
       return c && acciones.obtenerFicha ? { id: c.id, nombre: c.nombre } : null;
     },
-    [datos.colportores, datos.quitados, acciones.obtenerFicha],
+    [datos.colportores, quitadosDeLaCampania, acciones.obtenerFicha],
   );
-  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha } = useFichaEnLaUrl(quienEs);
+  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha, noDisponible: fichaNoDisponible } = useFichaEnLaUrl(quienEs, acciones.obtenerFicha !== undefined);
   const [unidad, elegirUnidad] = useUnidadDeAvance();
   const becas = useBecas(datos.becas, acciones);
   const vistaDeBecas = useVistaDeBecas();
@@ -161,8 +164,8 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   const puedeQuitar = datos.sePuedeQuitar === true && acciones.quitarDeCampania !== undefined;
 
   const actuales = useMemo(
-    () => soloDeBaja(conRegistrados(sinQuitados(datos, quitar.quitados), registrados), dadosDeBaja, vista === "zonas"),
-    [datos, quitar.quitados, registrados, dadosDeBaja, vista],
+    () => soloDeBaja(conRegistrados(sinQuitados(datos, quitar.quitados), registrados), dadosDeBaja, vista === "zonas" ? quitadosDeLaCampania : undefined),
+    [datos, quitar.quitados, registrados, dadosDeBaja, vista, quitadosDeLaCampania],
   );
   const resuelto = useMemo(() => resolverAmbito(actuales, ambito), [actuales, ambito]);
   const lista = useMemo(() => construirLista(actuales, resuelto), [actuales, resuelto]);
@@ -355,13 +358,33 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
               {quitar.aviso}
             </p>
           )}
+          {fichaNoDisponible && (
+            <p className="rounded-control bg-alerta-fondo px-3 py-2 text-cuerpo font-medium wrap-anywhere text-alerta">{TEXTO_FICHA_NO_DISPONIBLE}</p>
+          )}
         </div>
+
+        {/* Solo el filtro «Dados de baja» usa a los quitados: si no se pudieron leer, Equipo carga igual y este aviso ofrece repetir la lectura. */}
+        {dadosDeBaja && leidos.noLeidos && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-control border border-borde bg-superficie px-3 py-2 text-cuerpo text-tinta">
+            <p className="min-w-0 flex-1 wrap-anywhere">{leidos.falla ?? TEXTO_QUITADOS_NO_LEIDOS}</p>
+            {leidos.reintentar && (
+              <button
+                type="button"
+                disabled={leidos.leyendo}
+                onClick={leidos.reintentar}
+                className={cn(CLASE_BOTON_SECUNDARIO, "cursor-pointer disabled:cursor-wait disabled:opacity-60")}
+              >
+                {leidos.leyendo ? "Leyendo…" : "Reintentar"}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 overflow-auto rounded-tarjeta border border-borde bg-superficie">
           {total === 0 ? (
             <p role="status" className="px-[18px] py-6 text-center text-chico text-tinta-suave">
               {dadosDeBaja
-                ? textoSinDadosDeBaja(resuelto.ambito.tipo === "todas" ? null : resuelto.titulo, vista, datos.quitados)
+                ? textoSinDadosDeBaja(resuelto.ambito.tipo === "todas" ? null : resuelto.titulo, vista, quitadosDeLaCampania)
                 : resuelto.ambito.tipo === "todas"
                 ? "Todavía no hay colportores en esta campaña. Añadilos con «+ Añadir colportor»."
                 : `Todavía no hay colportores en ${resuelto.titulo}. Cuando asignes alguno a una de sus zonas, aparece acá.`}

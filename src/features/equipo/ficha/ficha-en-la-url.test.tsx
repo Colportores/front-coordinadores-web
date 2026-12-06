@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ColportorDeFicha } from "@/datos/equipo/ficha/contrato";
 
-import { useFichaEnLaUrl } from "./ficha-en-la-url";
+import { TEXTO_FICHA_NO_DISPONIBLE, useFichaEnLaUrl } from "./ficha-en-la-url";
 
 /** La dirección que ve Next (`useSearchParams`) es la del navegador: así se prueba también «recargar con la ficha abierta». */
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
@@ -12,11 +12,12 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(w
 const GENTE: Record<string, ColportorDeFicha> = { a: { id: "a", nombre: "Ana" }, b: { id: "b", nombre: "Beto" } };
 const conocida = (id: string) => GENTE[id] ?? null;
 
-function Prueba() {
-  const { ficha, abrir, cerrar } = useFichaEnLaUrl(conocida);
+function Prueba({ habilitada = true }: { habilitada?: boolean }) {
+  const { ficha, abrir, cerrar, noDisponible } = useFichaEnLaUrl(conocida, habilitada);
   return (
     <div>
       <p data-testid="abierta">{ficha ? ficha.nombre : "ninguna"}</p>
+      {noDisponible && <p role="status">{TEXTO_FICHA_NO_DISPONIBLE}</p>}
       <button type="button" onClick={() => abrir(GENTE.a)}>
         abrir Ana
       </button>
@@ -78,12 +79,62 @@ describe("la ficha abierta vive en la dirección (#254)", () => {
     atras.mockRestore();
   });
 
-  it("una persona que la pantalla no conoce (el vínculo es viejo) no abre nada", () => {
-    window.history.replaceState(null, "", "/equipo?ficha=desconocida");
+  it("una persona que la pantalla no conoce (el vínculo es viejo) no abre nada: lo dice y saca el parámetro de la dirección", () => {
+    window.history.replaceState(null, "", "/equipo?ficha=desconocida&ciudad=riv");
 
     render(<Prueba />);
 
     expect(abierta()).toBe("ninguna");
+    expect(screen.getByRole("status")).toHaveTextContent("Esa ficha ya no está disponible.");
+    expect(direccion()).toBe("/equipo?ciudad=riv");
+  });
+
+  it("el aviso se va al abrir otra ficha", async () => {
+    window.history.replaceState(null, "", "/equipo?ficha=desconocida");
+    const usuario = userEvent.setup();
+    render(<Prueba />);
+
+    await usuario.click(screen.getByRole("button", { name: "abrir Ana" }));
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(abierta()).toBe("Ana");
+  });
+
+  it("«Adelante» hacia un vínculo que no existe también lo dice, sin dejarlo en la dirección", async () => {
+    window.history.replaceState(null, "", "/equipo");
+    const usuario = userEvent.setup();
+    render(<Prueba />);
+    await usuario.click(screen.getByRole("button", { name: "abrir Ana" }));
+    act(() => window.history.back());
+    await waitFor(() => expect(abierta()).toBe("ninguna"));
+    act(() => window.history.pushState(null, "", "/equipo?ficha=desconocida"));
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Esa ficha ya no está disponible.");
+    expect(direccion()).toBe("/equipo");
+  });
+
+  it("si la pantalla no sabe abrir fichas, un vínculo no avisa ni toca la dirección", () => {
+    window.history.replaceState(null, "", "/equipo?ficha=a");
+
+    render(<Prueba habilitada={false} />);
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("con la ficha abierta, tocar el menú (misma ruta, sin `?ficha`) y después «‹ Volver» la cierra a la primera: no vuelve a la entrada con la ficha", async () => {
+    window.history.replaceState(null, "", "/equipo");
+    const usuario = userEvent.setup();
+    render(<Prueba />);
+    await usuario.click(screen.getByRole("button", { name: "abrir Ana" }));
+    act(() => window.history.pushState(null, "", "/equipo"));
+    const atras = vi.spyOn(window.history, "back");
+
+    await usuario.click(screen.getByRole("button", { name: "cerrar" }));
+
+    expect(abierta()).toBe("ninguna");
+    expect(atras).not.toHaveBeenCalled();
+    atras.mockRestore();
   });
 
   it("dos toques seguidos en «‹ Volver» no sacan al usuario de la pantalla: solo se vuelve una vez", async () => {
