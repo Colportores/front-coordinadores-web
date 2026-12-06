@@ -89,7 +89,7 @@ describe("QA #83 · accesibilidad (A/AA) en los estados que no cubren los tests 
 
   it("con el promedio del grupo encendido y con el rango libre", async () => {
     const user = userEvent.setup();
-    const { container } = vista({ columnas: ["visitas", "horas"], graficos: [] });
+    const { container } = vista({ columnas: ["visitas", "horas"], graficos: null, mostrarPromedio: false });
     await user.click(screen.getByRole("switch", { name: "Mostrar promedio del grupo" }));
     expect((await axe.run(container, sinContraste)).violations.map((v) => v.id)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Rango" }));
@@ -149,6 +149,7 @@ describe("QA #83 · casos límite del guardado", () => {
     vista({
       columnas: ["porCobrar", "visitas"],
       graficos: [{ cifra: "porCobrar", tipo: "barras", periodo: "ultimas_8" }],
+      mostrarPromedio: false,
     });
     expect(encabezados()).toEqual(["COLPORTOR · S2", "VISITAS"]);
     expect(screen.queryByRole("region", { name: /POR COBRAR/ })).not.toBeInTheDocument();
@@ -183,7 +184,7 @@ describe("QA #83 · hallazgos", () => {
 
   it.skip("QA #83: «Vista tuya · Restablecer» desaparece al usarlo y el foco cae al <body>", async () => {
     const user = userEvent.setup();
-    vista({ columnas: ["visitas", "horas"], graficos: [] });
+    vista({ columnas: ["visitas", "horas"], graficos: null, mostrarPromedio: false });
     await user.click(screen.getByRole("button", { name: "Restablecer" }));
     expect(screen.queryByText(/Vista tuya/)).not.toBeInTheDocument();
     expect(focoUsable()).toBe(true);
@@ -208,14 +209,14 @@ describe("QA #83 · hallazgos", () => {
     expect(contenedor?.className ?? "").toMatch(/(^|\s)min-h-\[250px\]/);
   });
 
-  it("con el «% por cobrar» oculto (V2) el último gráfico visible no se quita, aunque la lista guarde un cuarto oculto", async () => {
+  it("con el «% por cobrar» oculto (V2) el último gráfico visible se quita (#255): queda «+ Sumar un gráfico» y no uno escondido", async () => {
     const user = userEvent.setup();
     vista();
-    for (const etiqueta of ["PRESENTACIONES", "VENTAS"]) {
+    for (const etiqueta of ["PRESENTACIONES", "VENTAS", "HORAS"]) {
       await user.click(botonDelGrafico(etiqueta));
       await user.click(screen.getByRole("button", { name: "Quitar gráfico" }));
     }
-    await user.click(botonDelGrafico("HORAS"));
-    expect(screen.getByRole("button", { name: "Quitar gráfico" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("button", { name: /Editar el gráfico/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Sumar un gráfico" })).toBeInTheDocument();
   });
 });

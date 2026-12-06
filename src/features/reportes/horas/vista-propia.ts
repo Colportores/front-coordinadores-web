@@ -12,7 +12,8 @@ import { cifrasVisibles } from "./metricas";
 
 /**
  * Las cuentas de «cómo veo Reportes» (vista 32 · K · 06 a 10): qué columnas y qué gráficos se eligen al editar. Puras y sin
- * estado: lo guardado es la lista entera (`[]` = lo de todos), así que cada cambio devuelve la lista nueva.
+ * estado: lo guardado es la elección entera (columnas `[]` y gráficos `null` = lo de todos; gráficos `[]` = ninguno), así que cada
+ * cambio devuelve la elección nueva.
  */
 
 /** ¿Es una vista armada por la persona (y no la de todos)? Con ella aparece «Vista tuya · Restablecer». */
@@ -20,9 +21,12 @@ export function esVistaPropia(preferencias: PreferenciasDeReporte): boolean {
   return !mismasPreferencias(preferencias, SIN_PREFERENCIAS);
 }
 
-/** Los gráficos con que se edita: los elegidos o, si nunca se cambió nada, los de todos (que al primer cambio pasan a ser suyos). */
+/**
+ * Los gráficos con que se edita: los elegidos (ninguno, si dejó la pantalla sin gráficos) o, si nunca se eligió (`null`), los de
+ * todos (que al primer cambio pasan a ser suyos).
+ */
 export function graficosParaEditar(preferencias: PreferenciasDeReporte): GraficoElegido[] {
-  return preferencias.graficos.length > 0 ? [...preferencias.graficos] : GRAFICOS_DE_TODOS.map((g) => ({ ...g }));
+  return preferencias.graficos === null ? GRAFICOS_DE_TODOS.map((g) => ({ ...g })) : [...preferencias.graficos];
 }
 
 export function cambiarGrafico(preferencias: PreferenciasDeReporte, indice: number, cambio: Partial<GraficoElegido>): PreferenciasDeReporte {
@@ -32,25 +36,16 @@ export function cambiarGrafico(preferencias: PreferenciasDeReporte, indice: numb
   return { ...preferencias, graficos };
 }
 
-/** Cuántos gráficos se ven: el % por cobrar (V2) está en la lista pero no se dibuja mientras está apagado. */
-function visibles(graficos: readonly GraficoElegido[], porCobrar: boolean): number {
-  return graficos.filter((g) => porCobrar || g.cifra !== "porCobrar").length;
-}
-
 /**
- * Quita un gráfico. El último que se ve no se quita: la base toma `[]` como «los gráficos de todos», y con el % por cobrar oculto
- * la lista no puede quedar sin ninguno que se vea. Devuelve la misma elección si no se puede.
+ * Quita un gráfico, también el último (vista 32 · K · 07 y 08): queda «+ Sumar un gráfico» y se guarda «ninguno» (`[]`). El % por
+ * cobrar (V2) está en la lista pero no se dibuja mientras está apagado: si lo único que queda es eso, la persona dejó la pantalla sin
+ * gráficos y se guarda `[]`, no una lista con un gráfico que no ve. Devuelve la misma elección si ese lugar no existe.
  */
 export function quitarGrafico(preferencias: PreferenciasDeReporte, indice: number, porCobrar: boolean): PreferenciasDeReporte {
   const graficos = graficosParaEditar(preferencias);
-  const quitado = graficos[indice];
-  if (!quitado || !sePuedeQuitar(preferencias, porCobrar)) return preferencias;
-  return { ...preferencias, graficos: graficos.filter((_, i) => i !== indice) };
-}
-
-/** ¿Se puede quitar un gráfico? No si es el único que se ve (los ocultos no cuentan). */
-export function sePuedeQuitar(preferencias: PreferenciasDeReporte, porCobrar: boolean): boolean {
-  return visibles(graficosParaEditar(preferencias), porCobrar) > 1;
+  if (!graficos[indice]) return preferencias;
+  const quedan = graficos.filter((_, i) => i !== indice);
+  return { ...preferencias, graficos: quedan.some((g) => porCobrar || g.cifra !== "porCobrar") ? quedan : [] };
 }
 
 export function sePuedeSumar(preferencias: PreferenciasDeReporte): boolean {
@@ -97,11 +92,16 @@ export function moverColumna(orden: readonly ClaveDeCifra[], clave: ClaveDeCifra
 
 /**
  * Lo que de verdad se guarda: si lo elegido es lo mismo que ven todos (las columnas en su orden, o los gráficos de todos) se guarda
- * `[]`, así no queda una «vista tuya» que es igual a la de todos y cualquier cambio futuro de lo de todos le llega.
+ * `[]` (las columnas) o `null` (los gráficos: «sin elegir», no «ninguno»), así no queda una «vista tuya» que es igual a la de todos y
+ * cualquier cambio futuro de lo de todos le llega. El promedio se guarda como está.
  */
 export function normalizar(preferencias: PreferenciasDeReporte, porCobrar: boolean): PreferenciasDeReporte {
   const deTodos = cifrasVisibles(porCobrar).map((c) => c.clave);
   const columnasIguales = preferencias.columnas.length === deTodos.length && preferencias.columnas.every((c, i) => c === deTodos[i]);
   const graficosIguales = JSON.stringify(preferencias.graficos) === JSON.stringify(GRAFICOS_DE_TODOS);
-  return { columnas: columnasIguales ? [] : preferencias.columnas, graficos: graficosIguales ? [] : preferencias.graficos };
+  return {
+    columnas: columnasIguales ? [] : preferencias.columnas,
+    graficos: graficosIguales ? null : preferencias.graficos,
+    mostrarPromedio: preferencias.mostrarPromedio,
+  };
 }

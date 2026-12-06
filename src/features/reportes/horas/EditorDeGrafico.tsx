@@ -61,12 +61,11 @@ function Segmentos<T extends string>({
 /**
  * «Editar gráfico» (vista 32 · K · 07): la cifra (cualquiera de las columnas), si es de barras o de línea y cuántos períodos
  * muestra. «Días», «Semanas» o «Meses» sigue mandando la unidad. Cada cambio se ve en el gráfico y se guarda para quien lo hace.
- * «Quitar gráfico» deja el lugar con «+ Sumar un gráfico». Esc lo cierra.
+ * «Quitar gráfico» deja el lugar con «+ Sumar un gráfico», también si era el último (queda solo la tabla). Esc lo cierra.
  */
 export function EditorDeGrafico({
   grafico,
   porCobrar,
-  sePuedeQuitar,
   alCambiar,
   alSumar,
   alQuitar,
@@ -74,8 +73,6 @@ export function EditorDeGrafico({
 }: {
   grafico: GraficoElegido;
   porCobrar: boolean;
-  /** El último gráfico no se quita: la base toma una lista vacía por «los gráficos de todos». */
-  sePuedeQuitar: boolean;
   alCambiar: (cambio: Partial<GraficoElegido>) => void;
   /** Suma otro gráfico: solo cuando «+ Sumar un gráfico» no cabe en la fila de los gráficos. */
   alSumar?: () => void;
@@ -84,7 +81,6 @@ export function EditorDeGrafico({
 }) {
   const idDelTitulo = useId();
   const idDeLaCifra = useId();
-  const idDelAvisoDeQuitar = useId();
   const raiz = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -149,15 +145,8 @@ export function EditorDeGrafico({
       <div className="flex items-center justify-between pt-0.5">
         <button
           type="button"
-          aria-disabled={!sePuedeQuitar || undefined}
-          aria-describedby={sePuedeQuitar ? undefined : idDelAvisoDeQuitar}
-          onClick={() => {
-            if (sePuedeQuitar) alQuitar();
-          }}
-          className={cn(
-            "text-cuerpo font-semibold text-peligro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento",
-            !sePuedeQuitar && "cursor-not-allowed opacity-60",
-          )}
+          onClick={alQuitar}
+          className="text-cuerpo font-semibold text-peligro focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
         >
           Quitar gráfico
         </button>
@@ -169,11 +158,6 @@ export function EditorDeGrafico({
           Listo
         </button>
       </div>
-      {!sePuedeQuitar && (
-        <p id={idDelAvisoDeQuitar} className="text-mini text-tinta-suave">
-          Es el único gráfico: dejá al menos uno a la vista. Cambialo por otro en vez de quitarlo.
-        </p>
-      )}
     </div>
   );
 }

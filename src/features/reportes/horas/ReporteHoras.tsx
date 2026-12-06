@@ -24,7 +24,7 @@ import { SelectorDeRango } from "./SelectorDeRango";
 import { TablaDeReporte } from "./TablaDeReporte";
 import { TarjetaDeCifra } from "./TarjetaDeCifra";
 import { useVistaPropia } from "./useVistaPropia";
-import { cambiarGrafico, esVistaPropia, graficosParaEditar, normalizar, quitarGrafico, sePuedeQuitar, sePuedeSumar, sumarGrafico } from "./vista-propia";
+import { cambiarGrafico, esVistaPropia, graficosParaEditar, normalizar, quitarGrafico, sePuedeSumar, sumarGrafico } from "./vista-propia";
 
 const GRANULARIDADES: { valor: ModoDeReporte; etiqueta: string }[] = [
   { valor: "dia", etiqueta: "Días" },
@@ -32,9 +32,6 @@ const GRANULARIDADES: { valor: ModoDeReporte; etiqueta: string }[] = [
   { valor: "mes", etiqueta: "Meses" },
   { valor: "rango", etiqueta: "Rango" },
 ];
-
-/** Dónde se guarda en este navegador «Mostrar promedio del grupo»: la elección se recuerda (vista 32 · K · 02). */
-const CLAVE_DEL_PROMEDIO = "reportes.promedio-del-grupo";
 
 /** Lo que explica las cifras nuevas, debajo de la tabla (vista 32 · K · 01, tal cual el diseño). */
 const PIE_DE_LAS_CIFRAS_NUEVAS =
@@ -94,28 +91,12 @@ export function ReporteHoras({
   const idDelAvisoDeRango = useId();
   const vista = useVistaPropia(preferencias, guardarPreferencias);
   const [editor, setEditor] = useState<EditorAbierto>(null);
-  // «Mostrar promedio del grupo»: la elección se recuerda en este navegador. Arranca apagado y se lee al montar (el servidor no la sabe).
-  const [promedioDelGrupo, setPromedioDelGrupo] = useState(false);
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- se lee de localStorage, que el servidor no tiene
-      if (window.localStorage.getItem(CLAVE_DEL_PROMEDIO) === "1") setPromedioDelGrupo(true);
-    } catch {
-      // Sin almacenamiento (modo privado): el promedio funciona igual, solo que no se recuerda.
-    }
-  }, []);
-  const alternarPromedio = () => {
-    const nuevo = !promedioDelGrupo;
-    setPromedioDelGrupo(nuevo);
-    try {
-      window.localStorage.setItem(CLAVE_DEL_PROMEDIO, nuevo ? "1" : "0");
-    } catch {
-      // No se pudo recordar: el cambio se ve igual.
-    }
-  };
   const esRango = granularidad === "rango";
   const vistaPropia = esVistaPropia(vista.preferencias);
   const cambiarVista = (nuevas: PreferenciasDeReporte) => vista.cambiar(normalizar(nuevas, mostrarPorCobrar));
+  // «Mostrar promedio del grupo»: la elección se recuerda con lo demás de cómo ve Reportes (se guarda por coordinador, no en el navegador).
+  const promedioDelGrupo = vista.preferencias.mostrarPromedio;
+  const alternarPromedio = () => cambiarVista({ ...vista.preferencias, mostrarPromedio: !promedioDelGrupo });
   const [listaAbierta, setListaAbierta] = useState(true);
   const raiz = useRef<HTMLDivElement>(null);
   // Al apagar el botón que tenía el foco (volver a la ciudad, contraer la lista) el foco se devuelve a su par.
@@ -430,7 +411,6 @@ export function ReporteHoras({
                       <EditorDeGrafico
                         grafico={grafico}
                         porCobrar={mostrarPorCobrar}
-                        sePuedeQuitar={sePuedeQuitar(vista.preferencias, mostrarPorCobrar)}
                         alCambiar={(cambio) => cambiarVista(cambiarGrafico(vista.preferencias, indice, cambio))}
                         alSumar={!sumarEnLaFila && !esRango && sePuedeSumar(vista.preferencias) ? sumarUnGrafico : undefined}
                         alQuitar={() => {

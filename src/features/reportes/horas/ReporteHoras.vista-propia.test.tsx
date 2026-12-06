@@ -72,9 +72,11 @@ describe("K · 01 · las cifras nuevas como columnas de la tabla, para quien no 
 });
 
 describe("K · 02 · «Mostrar promedio del grupo»", () => {
-  it("suma la fila PROMEDIO arriba de todo y «Promedio por colportor» en las tarjetas; la elección se recuerda", async () => {
+  it("suma la fila PROMEDIO arriba de todo y «Promedio por colportor» en las tarjetas; la elección se recuerda en la base, no en el navegador", async () => {
     const user = userEvent.setup();
-    const { unmount } = vista();
+    const guardar = mock();
+    window.localStorage.clear();
+    const { unmount } = vista(undefined, guardar);
     const interruptor = screen.getByRole("switch", { name: "Mostrar promedio del grupo" });
     expect(interruptor).toHaveAttribute("aria-checked", "false");
 
@@ -87,14 +89,46 @@ describe("K · 02 · «Mostrar promedio del grupo»", () => {
     expect(filas[1]).toHaveTextContent("por colportor · 2");
     expect(within(screen.getByRole("region", { name: "HORAS" })).getByText(/Promedio por colportor: /)).toBeInTheDocument();
 
-    // La próxima vez que entre, sigue encendido.
+    // Se guarda en la preferencia de Supabase (con lo demás, tal cual estaba), no en el navegador.
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: null, mostrarPromedio: true }));
+    expect(window.localStorage.length).toBe(0);
+
+    // La próxima vez que entre (desde esta u otra computadora), la base devuelve el promedio encendido.
     unmount();
-    vista();
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Mostrar promedio del grupo" })).toHaveAttribute("aria-checked", "true"));
+    vista({ columnas: [], graficos: null, mostrarPromedio: true }, guardar);
+    expect(screen.getByRole("switch", { name: "Mostrar promedio del grupo" })).toHaveAttribute("aria-checked", "true");
     expect(within(tabla()).getAllByRole("row")[1]).toHaveTextContent("PROMEDIO");
+    expect(screen.getByText(/Vista tuya ·/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("switch", { name: "Mostrar promedio del grupo" }));
     expect(within(tabla()).queryByText("PROMEDIO")).not.toBeInTheDocument();
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: null, mostrarPromedio: false }));
+  });
+
+  it("si no se pudo guardar, el promedio se ve igual y se avisa con «Reintentar»", async () => {
+    const user = userEvent.setup();
+    const guardar = mock(async () => ({ ok: false, causa: "sin-conexion" }));
+    vista(undefined, guardar);
+
+    await user.click(screen.getByRole("switch", { name: "Mostrar promedio del grupo" }));
+
+    expect(screen.getByRole("switch", { name: "Mostrar promedio del grupo" })).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  });
+
+  it("encender y apagar dos veces seguidas guarda lo último, sin pisar ni perder nada", async () => {
+    const user = userEvent.setup();
+    const guardar = mock();
+    vista({ columnas: ["visitas"], graficos: [{ cifra: "ventas", tipo: "barras", periodo: "ultimas_8" }], mostrarPromedio: false }, guardar);
+    const interruptor = screen.getByRole("switch", { name: "Mostrar promedio del grupo" });
+
+    await user.click(interruptor);
+    await user.click(interruptor);
+
+    expect(interruptor).toHaveAttribute("aria-checked", "false");
+    await waitFor(() =>
+      expect(guardar).toHaveBeenLastCalledWith({ columnas: ["visitas"], graficos: [{ cifra: "ventas", tipo: "barras", periodo: "ultimas_8" }], mostrarPromedio: false }),
+    );
   });
 
   it("en un colportor solo (su ficha) no hay grupo con quien promediar", async () => {
@@ -134,7 +168,7 @@ describe("K · 06 · «✎ Editar columnas»", () => {
 
     expect(encabezados()).not.toContain("HORAS");
     expect(encabezados()).not.toContain("BONIFICABLES");
-    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: ["visitas", "casas", "presentaciones", "porcentajeRechazo", "porcentajeNoContesta", "ventas", "monto"], graficos: [] }));
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: ["visitas", "casas", "presentaciones", "porcentajeRechazo", "porcentajeNoContesta", "ventas", "monto"], graficos: null, mostrarPromedio: false }));
     expect(await screen.findByText("Guardamos cómo ves Reportes. Solo cambia para vos.")).toBeInTheDocument();
     expect(screen.getByText(/Vista tuya ·/)).toBeInTheDocument();
   });
@@ -158,7 +192,7 @@ describe("K · 06 · «✎ Editar columnas»", () => {
 
   it("siempre queda al menos una columna: la última marcada no se saca y se dice por qué", async () => {
     const user = userEvent.setup();
-    vista({ columnas: ["visitas"], graficos: [] });
+    vista({ columnas: ["visitas"], graficos: null, mostrarPromedio: false });
     await user.click(botonEditarColumnas());
 
     const ultima = within(panelDeColumnas()).getByRole("checkbox", { name: "VISITAS" });
@@ -171,14 +205,14 @@ describe("K · 06 · «✎ Editar columnas»", () => {
   it("«Restablecer» del panel vuelve a las columnas de todos y guarda []; «Listo» y Esc cierran y el foco vuelve al botón", async () => {
     const user = userEvent.setup();
     const guardar = mock();
-    vista({ columnas: ["visitas", "horas"], graficos: [] }, guardar);
+    vista({ columnas: ["visitas", "horas"], graficos: null, mostrarPromedio: false }, guardar);
     expect(encabezados()).toEqual(["COLPORTOR · S2", "VISITAS", "HORAS"]);
     await user.click(botonEditarColumnas());
 
     await user.click(within(panelDeColumnas()).getByRole("button", { name: "Restablecer" }));
 
     expect(encabezados()).toHaveLength(10);
-    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: [] }));
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: null, mostrarPromedio: false }));
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Columnas de la tabla" })).not.toBeInTheDocument();
@@ -193,7 +227,7 @@ describe("K · 06 · «✎ Editar columnas»", () => {
   it("dejar las columnas como las de todos no deja una «vista tuya» igual a la de todos", async () => {
     const user = userEvent.setup();
     const guardar = mock();
-    vista({ columnas: ["visitas", "horas"], graficos: [] }, guardar);
+    vista({ columnas: ["visitas", "horas"], graficos: null, mostrarPromedio: false }, guardar);
     await user.click(botonEditarColumnas());
     // Vuelve a marcar todo en el orden de todos: sale lo mismo que ven todos.
     await user.click(within(panelDeColumnas()).getByRole("button", { name: "Restablecer" }));
@@ -211,7 +245,7 @@ describe("K · 06 · «✎ Editar columnas»", () => {
   it("con las columnas elegidas, el informe PDF las pide en ese orden y el CSV sale con ellas", async () => {
     const user = userEvent.setup();
     const informe = vi.fn(async () => ({ ok: false as const, causa: "rechazado" as const }));
-    vista({ columnas: ["porcentajeRechazo", "visitas"], graficos: [] }, guardadoOk, { descargarInforme: informe });
+    vista({ columnas: ["porcentajeRechazo", "visitas"], graficos: null, mostrarPromedio: false }, guardadoOk, { descargarInforme: informe });
 
     await user.click(screen.getByRole("button", { name: "Informe PDF" }));
 
@@ -257,6 +291,7 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
           { cifra: "ventas", tipo: "barras", periodo: "toda_la_campania" },
           { cifra: "porCobrar", tipo: "barras", periodo: "toda_la_campania" },
         ],
+        mostrarPromedio: false,
       }),
     );
   });
@@ -275,38 +310,77 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
     await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
   });
 
-  it("el último gráfico no se quita (la base toma una lista vacía por «los gráficos de todos»): se dice y no pasa nada", async () => {
+  it("también se quita el último: queda solo la tabla con «+ Sumar un gráfico» y se guarda «ninguno» ([])", async () => {
     const user = userEvent.setup();
     const guardar = mock();
-    vista({ columnas: [], graficos: [{ cifra: "horas", tipo: "barras", periodo: "ultimas_8" }] }, guardar);
+    vista({ columnas: [], graficos: [{ cifra: "horas", tipo: "barras", periodo: "ultimas_8" }], mostrarPromedio: false }, guardar);
     await user.click(botonDelGrafico("HORAS"));
     const dialogo = screen.getByRole("dialog", { name: "Editar gráfico" });
 
     const quitar = within(dialogo).getByRole("button", { name: "Quitar gráfico" });
-    expect(quitar).toHaveAccessibleDescription(/único gráfico/);
+    expect(quitar).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText(/único gráfico/)).not.toBeInTheDocument();
     await user.click(quitar);
 
-    expect(tarjetas()).toEqual(["HORAS"]);
-    expect(guardar).not.toHaveBeenCalled();
+    expect(tarjetas()).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(tabla()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Sumar un gráfico" })).toHaveFocus();
+    await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
+    expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: [], mostrarPromedio: false });
+    expect(screen.getByText(/Vista tuya ·/)).toBeInTheDocument();
   });
 
-  it("con el % por cobrar oculto (V2) el gráfico que no se ve no cuenta: al quedar uno solo a la vista ya no se quita y nunca se guarda una lista sin gráficos visibles", async () => {
+  it("con el % por cobrar oculto (V2) el gráfico que no se ve no cuenta: al quitar el último que se ve queda «ninguno», no una lista con uno escondido", async () => {
     const user = userEvent.setup();
     const guardar = mock();
     vista(undefined, guardar);
-    for (const etiqueta of ["VENTAS", "PRESENTACIONES"]) {
+    for (const etiqueta of ["VENTAS", "PRESENTACIONES", "HORAS"]) {
       await user.click(botonDelGrafico(etiqueta));
       await user.click(within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Quitar gráfico" }));
     }
-    expect(tarjetas()).toEqual(["HORAS"]);
-    await user.click(botonDelGrafico("HORAS"));
-    const quitar = within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Quitar gráfico" });
-    expect(quitar).toHaveAccessibleDescription(/único gráfico/);
-    await user.click(quitar);
 
-    expect(tarjetas()).toEqual(["HORAS"]);
+    expect(tarjetas()).toEqual([]);
+    await waitFor(() => expect(guardar).toHaveBeenCalledTimes(3));
+    expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: [], mostrarPromedio: false });
+  });
+
+  it("sin gráficos, «+ Sumar un gráfico» vuelve a poner uno y abre su editor; «Restablecer» devuelve los de todos", async () => {
+    const user = userEvent.setup();
+    const guardar = mock();
+    vista({ columnas: [], graficos: [], mostrarPromedio: false }, guardar);
+    expect(tarjetas()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "+ Sumar un gráfico" }));
+
+    expect(tarjetas()).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Editar gráfico" })).toBeInTheDocument();
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith(expect.objectContaining({ graficos: [expect.objectContaining({ tipo: "barras" })] })));
+    await user.click(within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Listo" }));
+
+    await user.click(screen.getByRole("button", { name: "Restablecer" }));
+    expect(tarjetas()).toEqual(["HORAS", "PRESENTACIONES", "VENTAS"]);
+    await waitFor(() => expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: null, mostrarPromedio: false }));
+  });
+
+  it("quitar dos veces seguidas el último y otro gráfico, sin esperar el guardado, guarda lo último", async () => {
+    const user = userEvent.setup();
+    const pendientes: ((r: ResultadoDeGuardado) => void)[] = [];
+    const guardar = mock(() => new Promise<ResultadoDeGuardado>((resolver) => pendientes.push(resolver)));
+    vista({ columnas: [], graficos: [{ cifra: "horas", tipo: "barras", periodo: "ultimas_8" }, { cifra: "ventas", tipo: "barras", periodo: "ultimas_8" }], mostrarPromedio: false }, guardar);
+
+    for (const etiqueta of ["HORAS", "VENTAS"]) {
+      await user.click(botonDelGrafico(etiqueta));
+      await user.click(within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Quitar gráfico" }));
+    }
+    expect(tarjetas()).toEqual([]);
+    expect(guardar).toHaveBeenCalledTimes(1);
+
+    await act(async () => pendientes[0]({ ok: true, preferencias: { columnas: [], graficos: [{ cifra: "ventas", tipo: "barras", periodo: "ultimas_8" }], mostrarPromedio: false } }));
     await waitFor(() => expect(guardar).toHaveBeenCalledTimes(2));
-    expect(guardar.mock.calls.at(-1)![0].graficos.map((g) => g.cifra)).toEqual(["horas", "porCobrar"]);
+    expect(guardar).toHaveBeenLastCalledWith({ columnas: [], graficos: [], mostrarPromedio: false });
+    await act(async () => pendientes[1]({ ok: true, preferencias: { columnas: [], graficos: [], mostrarPromedio: false } }));
+    expect(tarjetas()).toEqual([]);
   });
 
   it("«+ Sumar un gráfico» es una tarjeta más en la misma fila de los gráficos (no una fila propia que le saca lugar a la tabla)", () => {
@@ -325,6 +399,7 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
       {
         columnas: [],
         graficos: ["horas", "visitas", "casas", "ventas"].map((cifra) => ({ cifra: cifra as "horas", tipo: "barras" as const, periodo: "toda_la_campania" as const })),
+        mostrarPromedio: false,
       },
       guardar,
     );
@@ -360,6 +435,7 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
         { cifra: "porcentajeRechazo", tipo: "linea", periodo: "toda_la_campania" },
         { cifra: "casas", tipo: "barras", periodo: "ultimas_12" },
       ],
+      mostrarPromedio: false,
     });
     expect(within(screen.getByRole("region", { name: "VISITAS" })).queryByRole("img")).not.toBeInTheDocument();
     expect(container.querySelector('section[aria-label="% RECHAZO"] svg polyline, section[aria-label="% RECHAZO"] svg circle')).not.toBeNull();
@@ -401,6 +477,7 @@ describe("K · 08 y 09 · lo guardado es de quien lo guarda", () => {
       { cifra: "porcentajeRechazo", tipo: "linea", periodo: "ultimas_8" },
       { cifra: "ventas", tipo: "barras", periodo: "toda_la_campania" },
     ],
+    mostrarPromedio: false,
   };
 
   it("Marta ve sus columnas y sus gráficos al entrar, con «Vista tuya · Restablecer»", () => {
@@ -413,7 +490,7 @@ describe("K · 08 y 09 · lo guardado es de quien lo guarda", () => {
   });
 
   it("Jorge, que nunca cambió nada, ve las de todos aunque Marta haya armado las suyas", () => {
-    vista({ columnas: [], graficos: [] });
+    vista({ columnas: [], graficos: null, mostrarPromedio: false });
     expect(encabezados()).toHaveLength(10);
     expect(tarjetas()).toEqual(["HORAS", "PRESENTACIONES", "VENTAS"]);
     expect(screen.queryByText(/Vista tuya/)).not.toBeInTheDocument();
@@ -429,7 +506,7 @@ describe("K · 08 y 09 · lo guardado es de quien lo guarda", () => {
     expect(encabezados()).toHaveLength(10);
     expect(tarjetas()).toEqual(["HORAS", "PRESENTACIONES", "VENTAS"]);
     expect(screen.queryByText(/Vista tuya/)).not.toBeInTheDocument();
-    await waitFor(() => expect(guardar).toHaveBeenCalledWith({ columnas: [], graficos: [] }));
+    await waitFor(() => expect(guardar).toHaveBeenCalledWith({ columnas: [], graficos: null, mostrarPromedio: false }));
   });
 
   it("volver a entrar abre como se dejó: lo que devolvió el guardado es lo que se ve la próxima vez", async () => {
@@ -538,12 +615,12 @@ describe("casos límite del guardado", () => {
     expect(encabezados()).toEqual(["COLPORTOR · S2", "PRESENTACIONES", "% RECHAZO", "% NO CONTESTA", "VENTAS", "BONIFICABLES", "MONTO"]);
     expect(screen.queryByText(/Guardamos cómo ves Reportes/)).not.toBeInTheDocument();
 
-    await act(async () => pendientes[0]({ ok: true, preferencias: { columnas: [], graficos: [] } }));
+    await act(async () => pendientes[0]({ ok: true, preferencias: { columnas: [], graficos: null, mostrarPromedio: false } }));
     await waitFor(() => expect(guardar).toHaveBeenCalledTimes(2));
     expect(guardar.mock.calls[1][0].columnas).toEqual(["presentaciones", "porcentajeRechazo", "porcentajeNoContesta", "ventas", "bonificables", "monto"]);
     expect(screen.queryByText(/Guardamos cómo ves Reportes/)).not.toBeInTheDocument();
 
-    await act(async () => pendientes[1]({ ok: true, preferencias: { columnas: [], graficos: [] } }));
+    await act(async () => pendientes[1]({ ok: true, preferencias: { columnas: [], graficos: null, mostrarPromedio: false } }));
     expect(await screen.findAllByText(AVISO_GUARDADO)).toHaveLength(1);
   });
 
@@ -558,7 +635,7 @@ describe("casos límite del guardado", () => {
 
     await act(async () => resolvers[0]({ ok: false, causa: "sin-conexion" }));
     await waitFor(() => expect(guardar).toHaveBeenCalledTimes(2));
-    await act(async () => resolvers[1]({ ok: true, preferencias: { columnas: [], graficos: [] } }));
+    await act(async () => resolvers[1]({ ok: true, preferencias: { columnas: [], graficos: null, mostrarPromedio: false } }));
 
     expect(await screen.findByText(AVISO_GUARDADO)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -593,7 +670,7 @@ describe("casos límite del guardado", () => {
 
   it("volver atrás y reentrar (otra agrupación y de vuelta) no pierde la vista ni deja un editor abierto", async () => {
     const user = userEvent.setup();
-    vista({ columnas: ["visitas", "horas"], graficos: [] });
+    vista({ columnas: ["visitas", "horas"], graficos: null, mostrarPromedio: false });
     await user.click(botonEditarColumnas());
 
     await user.click(screen.getByRole("button", { name: "Meses" }));
@@ -615,7 +692,7 @@ describe("casos límite del guardado", () => {
 describe("el rango libre no usa las columnas nuevas", () => {
   it("se ve lo de siempre, sin «Editar columnas» ni «⋯», y se dice dónde están las cifras nuevas", async () => {
     const user = userEvent.setup();
-    vista({ columnas: ["visitas"], graficos: [] });
+    vista({ columnas: ["visitas"], graficos: null, mostrarPromedio: false });
 
     await user.click(screen.getByRole("button", { name: "Rango" }));
 
