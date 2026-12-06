@@ -8,6 +8,9 @@ import { RUTA_INICIAL } from "@/shell/pestanas";
 
 export const RUTA_ACCESO = "/acceso";
 
+/** La pantalla de aceptación de los Términos (HU-AUTH-012, vista 38 · T): como la de acceso, es de quien todavía no puede usar el panel. */
+export const RUTA_TERMINOS = "/terminos";
+
 /**
  * Por qué se llegó a la pantalla de acceso. Cada uno es un artboard de la vista 38: `vencida` (05), `sin-acceso` (04),
  * `no-disponible` (06) y `cerrada` (07). Sin motivo: la pantalla de siempre (01).
@@ -48,6 +51,8 @@ export function destinoSeguro(valor: unknown): string {
   // el navegador lee un `//` inicial como otro sitio. Se vuelve a mirar el camino ya normalizado.
   if (!url.pathname.startsWith("/") || url.pathname.startsWith("//")) return RUTA_INICIAL;
   if (url.pathname === RUTA_ACCESO || url.pathname.startsWith(`${RUTA_ACCESO}/`)) return RUTA_INICIAL;
+  // Tampoco la de los Términos: volver ahí después de aceptar sería un círculo.
+  if (url.pathname === RUTA_TERMINOS || url.pathname.startsWith(`${RUTA_TERMINOS}/`)) return RUTA_INICIAL;
   return `${url.pathname}${url.search}`;
 }
 
@@ -59,6 +64,12 @@ export function rutaDeAcceso(motivo: MotivoDeAcceso | null, siguiente?: string):
   if (destino !== RUTA_INICIAL) consulta.set("siguiente", destino);
   const texto = consulta.toString();
   return texto ? `${RUTA_ACCESO}?${texto}` : RUTA_ACCESO;
+}
+
+/** La URL (relativa) de la pantalla de los Términos, con adónde volver después de aceptar (solo si no es el destino por defecto). */
+export function rutaDeTerminos(siguiente?: string): string {
+  const destino = destinoSeguro(siguiente);
+  return destino === RUTA_INICIAL ? RUTA_TERMINOS : `${RUTA_TERMINOS}?${new URLSearchParams({ siguiente: destino }).toString()}`;
 }
 
 export type DecisionDeGuarda =

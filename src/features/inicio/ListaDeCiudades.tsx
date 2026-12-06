@@ -1,7 +1,7 @@
 import { useRef } from "react";
 
 import { BuscadorDeCiudades, SinCoincidenciasDeCiudades } from "@/components/BuscadorDeCiudades";
-import { claveDe, jornadaTexto, horasTexto, type ElementoDeLista, type Seleccion } from "@/features/inicio/modelo";
+import { claveDe, jornadaTexto, horasTexto, porcentajeDeMeta, type ElementoDeLista, type Seleccion } from "@/features/inicio/modelo";
 import { useMantenerVisible } from "@/lib/mantener-visible";
 import { useBuscarEnColumna } from "@/lib/use-buscar-en-columna";
 import { cn } from "@/lib/utils";
@@ -147,7 +147,26 @@ function FilaDeCiudad({
         <Cifra valor={String(elemento.resumen.presentaciones)} rotulo="Presentaciones" />{" "}
         <Cifra valor={String(elemento.resumen.ventas)} rotulo="Ventas" />
       </span>
+      <BarraDeMeta elemento={elemento} />
     </button>
+  );
+}
+
+/**
+ * «62% de la meta»: la barra de lo que lleva vendido la ciudad (o la campaña) sobre la suma de las metas de sus colportores.
+ * Solo con meta; el texto dice el porcentaje real (puede pasar de 100) y el relleno se queda en el ancho de la barra. La
+ * barra es decoración: el porcentaje va escrito, así que lo lee el nombre del botón y no hace falta ningún rol más.
+ */
+function BarraDeMeta({ elemento }: { elemento: Renglon }) {
+  const porcentaje = porcentajeDeMeta(elemento.meta);
+  if (porcentaje === null) return null;
+  return (
+    <span className="flex items-center gap-2 text-mini text-tinta-suave" data-meta={porcentaje}>
+      <span aria-hidden className="h-[5px] min-w-0 flex-1 overflow-hidden rounded-[3px] bg-borde">
+        <span className="block h-[5px] rounded-[3px] bg-marca-media" style={{ width: `${Math.min(porcentaje, 100)}%` }} />
+      </span>
+      <span className="shrink-0">{elemento.metaTexto}</span>
+    </span>
   );
 }
 

@@ -70,6 +70,22 @@ describe("fuente de la vista 23 contra las RPC", () => {
       },
     ];
 
+    it("#242: quien tiene la cuenta dada de baja sigue en «Ya en tu equipo», con la baja y quién la dio", async () => {
+      const { cliente } = clienteCon({
+        campanias_del_coordinador: campanias,
+        buscar_candidatos: [],
+        colportores_de_campania: [
+          { usuario_id: ANA, nombre: "Lucía", apellido: "Prueba", zona_id: null, zona_nombre: null, suspendido: false, email: "l@example.com", estado: "ACTIVA", cuenta_dada_de_baja_en: "2026-12-02T15:00:00+00:00", cuenta_dada_de_baja_origen: "ADMIN" },
+          { usuario_id: OTRA, nombre: "Diego", apellido: "Rocha", zona_id: null, zona_nombre: null, suspendido: false, email: "d@example.com", estado: "ACTIVA", cuenta_dada_de_baja_en: null, cuenta_dada_de_baja_origen: null },
+        ],
+      });
+
+      const datos = await crearFuenteAnadirRpc(cliente).obtenerAnadirColportor();
+
+      expect(datos?.equipoActual[0]).toMatchObject({ id: ANA, cuentaDadaDeBaja: { origen: "ADMIN", en: "2026-12-02" } });
+      expect("cuentaDadaDeBaja" in (datos?.equipoActual[1] ?? {})).toBe(false);
+    });
+
     it("toma la primera campaña del coordinador y trae los sugeridos y el equipo con las RPC del contrato", async () => {
       const { cliente, llamarRpc } = clienteCon({
         campanias_del_coordinador: campanias,

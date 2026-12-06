@@ -502,7 +502,7 @@ describe("42A·04 · autorizar reducido y «Deshacer» de 8 s", () => {
     expect(fila("#230")).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("heading", { level: 3, name: "Pedido #230" })).toHaveFocus();
     expect(pestana(/^Por autorizar/)).toHaveTextContent("3");
-    expect(pestana(/^Autorizados/)).toHaveTextContent("2");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("4");
 
     await avanzar(MS_DESHACER - 1);
     expect(a.decidir).not.toHaveBeenCalled();
@@ -533,7 +533,7 @@ describe("42A·04 · autorizar reducido y «Deshacer» de 8 s", () => {
     const d = detalle("Pedido #231");
     expect(within(d).getByText("LO QUE AUTORIZASTE")).toBeInTheDocument();
     expect(within(d).getByText("Monto autorizado").closest("div")).toHaveTextContent("$U 20.870");
-    expect(within(d).getByText("Reducido: autorizaste 39 de los 48 que pidió.")).toBeInTheDocument();
+    expect(within(d).getByText(/^Reducido: autorizaste 39 de los 48 que pidió\. Autorizado el/)).toBeInTheDocument();
     expect(within(d).getByText("$U 1.450 c/u · pidió 10")).toBeInTheDocument();
     expect(within(d).getByText("Deuda actual").closest("div")).toHaveTextContent("$U 42.970");
     expect(within(d).queryByRole("button", { name: /^(Autorizar|Rechazar|Reducir)/ })).not.toBeInTheDocument();
@@ -669,7 +669,7 @@ describe("42A·04 · autorizar reducido y «Deshacer» de 8 s", () => {
     await avanzar(3000);
     expect(a.decidir).toHaveBeenCalledTimes(2);
     expect(a.decidir).toHaveBeenLastCalledWith({ tipo: "pedido", id: "pedido-230", accion: "autorizar" });
-    expect(pestana(/^Autorizados/)).toHaveTextContent("3");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("5");
   });
 
   it("deshacer uno de dos no toca al otro", async () => {

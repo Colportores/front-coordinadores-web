@@ -6,6 +6,7 @@ import type { ResultadoCampanias, ResumenCoordinador } from "@/datos/shell/contr
 import { cn } from "@/lib/utils";
 import { AvisoSinCampania } from "@/shell/AvisoSinCampania";
 import { AvisoVersionDePrueba } from "@/shell/AvisoVersionDePrueba";
+import { FranjaDeTerminos, ProveedorDeTerminos } from "@/features/terminos/ProveedorDeTerminos";
 import { ContenidoPestana } from "@/shell/ContenidoPestana";
 import type { DefinicionPestana } from "@/shell/pestanas";
 import { Topbar } from "@/shell/Topbar";
@@ -36,7 +37,7 @@ export function MarcoDelPanel({
 }) {
   const avisoDePrueba = hayAvisoDeVersionDePrueba();
 
-  return (
+  const marco = (
     <div
       className={cn(
         "grid h-screen min-w-[1280px] overflow-hidden",
@@ -48,6 +49,7 @@ export function MarcoDelPanel({
       <AvisoVersionDePrueba />
       <Topbar resumen={resumen} pestanas={pestanas} pedirCampanias={pedirCampanias} cerrarSesion={cerrarSesion} />
       <main className="relative overflow-hidden">
+        <FranjaDeTerminos />
         {resumen.campaniaId === null ? (
           <ContenidoPestana titulo="Sin campaña">
             <AvisoSinCampania />
@@ -58,4 +60,8 @@ export function MarcoDelPanel({
       </main>
     </div>
   );
+
+  // Con login (`cerrarSesion` solo llega en ese modo) el proveedor mira si el proxy frena una acción por Términos sin aceptar
+  // (HU-AUTH-012, vista 38 · T · 08). Sin login (sitio de prueba, panel sin sesión) no hay cuentas que acepten nada.
+  return cerrarSesion ? <ProveedorDeTerminos>{marco}</ProveedorDeTerminos> : marco;
 }

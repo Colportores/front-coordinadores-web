@@ -1,4 +1,5 @@
 import type {
+  AvanceDeMeta,
   CiudadDelDia,
   ColportorDelDia,
   ColportorSinZona,
@@ -20,6 +21,13 @@ import { hoyEnMontevideo } from "@/datos/shell/rpc";
 const CAMPANIA_SIMULADA = "campania-simulada";
 
 type Fila = [nombre: string, estado: "J" | "S" | "F", horas: number, presentaciones: number, ventas: number, montoPesos: number, hacePorMin: number];
+
+/** La meta de libros de cada ciudad y lo que lleva (canvas 31: 62 %, 71 % y 48 % de la meta). */
+const METAS: Record<string, AvanceDeMeta> = {
+  rivera: { metaLibros: 500, avanceLibros: 310 },
+  artigas: { metaLibros: 400, avanceLibros: 284 },
+  "bella-union": { metaLibros: 250, avanceLibros: 120 },
+};
 
 const GENTE: Record<string, { nombre: string; departamento: string; filas: Fila[] }> = {
   rivera: {
@@ -101,6 +109,8 @@ export function crearFuenteInicioSimulada(ahora: () => Date = () => new Date()):
           id,
           nombre,
           departamento,
+          // Un día anterior cuenta hasta el fin de ese día: lleva menos que hoy.
+          meta: { metaLibros: METAS[id].metaLibros, avanceLibros: esHoy ? METAS[id].avanceLibros : Math.round(METAS[id].avanceLibros * 0.9) },
           colportores: filas.map((fila, i) => colportorDelDia(id, fila, i, calculadoA, esHoy)),
         }))
         .sort((a, b) => NOMBRES_ORDEN.compare(a.nombre, b.nombre));
@@ -155,6 +165,10 @@ export function crearFuenteInicioSimulada(ahora: () => Date = () => new Date()):
         esHoy,
         calculadoA: calculadoA.toISOString(),
         ciudades,
+        meta: {
+          metaLibros: ciudades.reduce((suma, c) => suma + (c.meta?.metaLibros ?? 0), 0),
+          avanceLibros: ciudades.reduce((suma, c) => suma + (c.meta?.avanceLibros ?? 0), 0),
+        },
         sinZona: esHoy ? sinZona : [],
         pendientes: esHoy ? pendientes : [],
       };

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import type { DatosHoras } from "@/datos/reportes/contrato";
 import { informeNoDisponible, type DescargarInforme } from "@/datos/reportes/informe";
 import { SeccionHu } from "@/dev/SeccionHu";
@@ -67,7 +68,7 @@ export function ReporteHoras({
     () =>
       base.ambito.tipo === "colportor"
         ? []
-        : colportoresElegibles(base).map(({ colportor, ciudad }) => ({ id: colportor.id, nombre: colportor.nombre, ciudad: ciudad.nombre })),
+        : colportoresElegibles(base).map(({ colportor, ciudad }) => ({ id: colportor.id, nombre: colportor.nombre, ciudad: ciudad.nombre, baja: colportor.cuentaDadaDeBaja ?? null })),
     [base],
   );
   // Una elección vieja (colportores que ya no están en el ámbito) no cuenta.
@@ -154,6 +155,7 @@ export function ReporteHoras({
             )}
             <h2 className="font-serif text-[22px] font-semibold wrap-anywhere text-tinta">{reporte.titulo}</h2>
             <p className="text-chico text-tinta-suave">{reporte.subtitulo}</p>
+            {reporte.bajaDelElegido && <AvisoDeBaja nombre={reporte.bajaDelElegido.nombre} baja={reporte.bajaDelElegido.baja} />}
             {reporte.avisoDelPeriodo && <p className="text-chico text-tinta-suave">{reporte.avisoDelPeriodo}</p>}
           </div>
           <div className="flex flex-none flex-col items-end gap-1.5">

@@ -1,3 +1,5 @@
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
+
 /**
  * Contrato de datos de la pestaña Equipo: la vista 33 (zonas y acompañamientos de cada colportor, por ciudad) y la
  * vista 23 (añadir colportor a la campaña). Es lo que después implementa el BFF (bff-coordinadores).
@@ -87,6 +89,12 @@ export interface ColportorDeEquipo {
    * de acción (#167). Ausente o `false`: activa.
    */
   suspendido?: boolean;
+  /**
+   * La cuenta de la persona se dio de baja (la pidió ella o la dio la administración) y su inscripción sigue viva
+   * (HU-AUTH-013, backend-supabase#343): sigue en la lista, con su zona, su deuda y sus horas, y con el aviso explícito
+   * «<nombre> eliminó su cuenta». «Quitar de la campaña» sigue disponible. Ausente o `null`: la cuenta está viva.
+   */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
   zonaActual: ZonaActualDeColportor | null;
   /** Del más viejo al más nuevo. */
   zonasAnteriores: ZonaAnterior[];
@@ -306,6 +314,8 @@ export interface MiembroEquipo {
   id: string;
   nombre: string;
   zonaNombre: string | null;
+  /** La cuenta se dio de baja y la inscripción sigue viva (HU-AUTH-013, #242): figura con el aviso «<nombre> eliminó su cuenta». */
+  cuentaDadaDeBaja?: BajaDeCuenta | null;
 }
 
 /**

@@ -102,7 +102,7 @@ export function InicioVista({ tablero: inicial, acciones }: { tablero: TableroDe
   const tablero = carga.tipo === "listo" ? carga.tablero : null;
   const ciudades = useMemo(() => tablero?.ciudades ?? [], [tablero]);
   const seleccion: Seleccion = seleccionVigente(ajustes.seleccion, ciudades);
-  const elementos = useMemo(() => elementosDeLista(ciudades), [ciudades]);
+  const elementos = useMemo(() => elementosDeLista(ciudades, tablero?.meta ?? null), [ciudades, tablero]);
   const elegidas = ciudadesDe(seleccion, ciudades);
   const resumen = resumenDe(elegidas);
   const tarjetas = tablero ? tarjetasPendientes(tablero, seleccion) : [];

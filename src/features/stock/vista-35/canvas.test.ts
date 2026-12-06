@@ -20,7 +20,9 @@ import {
  * `canvas-35.json` es la salida del script de `35 Pedidos y Transferencias.dc.html` (la clase `Component` ejecutada con un
  * `DCLogic` vacío): lo que el canvas dibuja en cada ciudad y pestaña, y el detalle de cada pedido y transferencia. Acá se
  * compara celda por celda con lo que arma la vista a partir de los datos simulados. Las diferencias son pocas y están
- * dichas en cada prueba.
+ * dichas en cada prueba. Se actualizó con el canvas del 04/12 (docs#255): sin «Despachado» (los pedidos autorizados esperan lo que
+ * confirma el colportor en el celular), con la pestaña «Borradores» y con el alta a nombre del colportor (grupo B, que prueba
+ * `PedidosVista.alta-94.test.tsx`). El canvas no dibuja la nota del #224, que la vista dice en todo pedido autorizado.
  */
 
 // El «hoy» del canvas: el 22/10 a la tarde (de ahí salen sus «15/10», «12/10»…).
@@ -35,7 +37,7 @@ const AMBITOS: Record<string, Ambito> = {
   bu: { tipo: "ciudad", ciudadId: "bella-union" },
 };
 
-const PESTANA: Record<string, Pestana> = { ALL: "ALL", PEND: "PEND", AUT: "AUT", DES: "DES", REC: "REC", RECH: "RECH", TRF: "TRF" };
+const PESTANA: Record<string, Pestana> = { ALL: "ALL", PEND: "PEND", BOR: "BOR", AUT: "AUT", REC: "REC", RECH: "RECH", TRF: "TRF" };
 
 describe("vista 35 contra el canvas", () => {
   it("el canvas tiene 35 escenarios (5 ámbitos por 7 pestañas), 3 artboards y 12 detalles", () => {
@@ -79,8 +81,8 @@ describe("vista 35 contra el canvas", () => {
     expect(dos.detalle).toBe("Transferencia T-18");
     expect(ab("riv", "TRF")[0].numero).toBe("T-18");
     expect(tres.detalle).toBe("Pedido #219");
-    expect(ab("all", "DES").map((f) => f.numero)).toContain("#219");
-    expect(canvas.artboards.map((a) => a.filas.length)).toEqual([ab("all", "PEND").length, ab("riv", "TRF").length, ab("all", "DES").length]);
+    expect(ab("all", "AUT").map((f) => f.numero)).toEqual(tres.filas);
+    expect(canvas.artboards.map((a) => a.filas.length)).toEqual([ab("all", "PEND").length, ab("riv", "TRF").length, ab("all", "AUT").length]);
   });
 
   describe.each(Object.entries(canvas.detalles))("detalle de %s", (id, esperado) => {
@@ -130,9 +132,7 @@ describe("vista 35 contra el canvas", () => {
       if (esperado.noteBox === null) {
         expect(detalle?.nota).toBeNull();
       } else {
-        // El canvas corta la nota del despachado #216 en la primera frase; la vista dice las dos siempre.
-        expect(detalle?.nota).toContain(esperado.noteBox.split(" Natalia ")[0]);
-        if (id !== "#216") expect(detalle?.nota).toBe(esperado.noteBox);
+        expect(detalle?.nota).toBe(esperado.noteBox);
       }
     });
   });

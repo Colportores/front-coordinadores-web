@@ -11,6 +11,7 @@ import type {
 } from "@/datos/equipo/contrato";
 import { crearBecasSimuladas } from "@/datos/equipo/becas-simuladas";
 import { LARGO_MAXIMO_NOTA } from "@/datos/equipo/contrato";
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { diasEntre, sumarDias } from "@/lib/dias";
 import { unirNombres } from "@/lib/texto";
 
@@ -49,6 +50,16 @@ const NOMBRES: Record<string, string[]> = {
   riv: ["Lucía Fernández", "Bruno Techera", "Valentina Silva", "Joaquín Duarte", "Martín Olivera", "Florencia Pintos", "Camila Núñez", "Santiago Pereira", "Micaela Rodríguez", "Emiliano Sosa"],
   art: ["Sofía Cabral", "Agustina Rey", "Julieta Moreira", "Carolina Píriz", "Martina Correa", "Paula Ferreira", "Natalia Vidal", "Lorena Acuña"],
   bu: ["Gonzalo Méndez", "Federico Da Rosa", "Ignacio Bentancor", "Rodrigo Cardozo", "Matías Rivero", "Diego Machado", "Nicolás Viera"],
+};
+
+/**
+ * Dos de las personas inscriptas tienen la cuenta dada de baja (HU-AUTH-013, #242): su inscripción sigue viva, con su zona, sus
+ * casas y sus jornadas, y siguen en la lista con el aviso. Una la dio de baja ella misma desde la app y el otro la administración.
+ * Son personas del ejemplo del canvas, no sumadas: las cifras y los totales que el canvas fija no cambian.
+ */
+export const BAJAS_SIMULADAS: Record<string, BajaDeCuenta> = {
+  "Lorena Acuña": { origen: "PROPIA", en: "2026-10-14" },
+  "Nicolás Viera": { origen: "ADMIN", en: "2026-10-09" },
 };
 
 const ZONAS: Record<string, string[]> = {
@@ -152,6 +163,7 @@ function armar(): Armado {
         zonasAnteriores: anteriores,
         casasRegistradas: 120 + Math.floor(r() * 780),
         contadoDesde: INICIO,
+        ...(BAJAS_SIMULADAS[nombre] ? { cuentaDadaDeBaja: BAJAS_SIMULADAS[nombre] } : {}),
       });
 
       // Una jornada por día de trabajo (de lunes a sábado), con huecos; algunas con acompañamiento.

@@ -1,4 +1,5 @@
 import type { DatosHoras, Fecha } from "@/datos/reportes/contrato";
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { diaYMes, nombreDelDia } from "@/datos/reportes/fechas";
 
 import { acotarAColportores, pluralColportores, type Ambito, type AmbitoResuelto, resolverAmbito } from "./ambito";
@@ -58,6 +59,11 @@ export interface ReporteArmado {
   rotuloDelPeriodo: string | null;
   /** En semanas, con una semana en curso: «La S2 está en curso: se compara cuando termine.» (#167). */
   avisoDelPeriodo: string | null;
+  /**
+   * Con un colportor elegido que tiene la cuenta dada de baja: su nombre y la baja, para avisarlo bajo el título
+   * («<nombre> eliminó su cuenta»). Es solo para mostrar: no va en lo que se exporta.
+   */
+  bajaDelElegido?: { nombre: string; baja: BajaDeCuenta } | null;
   /** Con un colportor elegido: la ciudad a la que se vuelve. */
   volverA: { nombre: string; ambito: Ambito } | null;
   tarjetas: TarjetaArmada[];
@@ -180,6 +186,7 @@ export function armarReporte(
           tipo: "fila",
           clave: colportor.id,
           nombre: colportor.nombre,
+          baja: colportor.cuentaDadaDeBaja ?? null,
           nota: horas.hayDatos ? null : colportor.sinDatosDesde ? textoSinDatosDesde(colportor.sinDatosDesde) : "sin datos",
           enCurso: false,
           celdas: cifras.map((c, k): CeldaDeTabla => {
@@ -205,11 +212,18 @@ export function armarReporte(
     periodo: frasePeriodo,
     rotuloDelPeriodo: rotuloActual,
     avisoDelPeriodo: comparacion?.enCurso ?? null,
+    bajaDelElegido: bajaDelElegido(resuelto),
     volverA: volverALaCiudad(resuelto),
     tarjetas,
     tabla: { descripcion, primeraColumna, columnas: cifras.map((c) => ({ clave: c.clave, encabezado: c.columna })), filas },
     problemaDeRango: null,
   };
+}
+
+/** El aviso de la cuenta dada de baja del colportor elegido (HU-AUTH-013), o `null` si no hay uno elegido o su cuenta está viva. */
+function bajaDelElegido(resuelto: AmbitoResuelto): ReporteArmado["bajaDelElegido"] {
+  const elegido = resuelto.colportor?.colportor;
+  return elegido?.cuentaDadaDeBaja ? { nombre: elegido.nombre, baja: elegido.cuentaDadaDeBaja } : null;
 }
 
 /** Debajo del título: la ciudad del colportor, o el departamento y cuántos colportores se ven. */
@@ -319,6 +333,7 @@ export function armarReporteDeRango(
       periodo: "",
       rotuloDelPeriodo: null,
       avisoDelPeriodo: null,
+      bajaDelElegido: bajaDelElegido(resuelto),
       volverA: volverALaCiudad(resuelto),
       tarjetas: [],
       tabla: { descripcion: "Reporte del rango de fechas", primeraColumna: "COLPORTOR", columnas, filas: [] },
@@ -401,6 +416,7 @@ export function armarReporteDeRango(
           tipo: "fila",
           clave: colportor.id,
           nombre: colportor.nombre,
+          baja: colportor.cuentaDadaDeBaja ?? null,
           nota: propios.horas(dias).hayDatos ? null : colportor.sinDatosDesde ? textoSinDatosDesde(colportor.sinDatosDesde) : "sin datos",
           enCurso: false,
           celdas: celdasDe(propios, dias),
@@ -416,6 +432,7 @@ export function armarReporteDeRango(
     periodo,
     rotuloDelPeriodo: `${fechaConAnio(validado.rango.desde)} al ${fechaConAnio(validado.rango.hasta)}`,
     avisoDelPeriodo: null,
+    bajaDelElegido: bajaDelElegido(resuelto),
     volverA: volverALaCiudad(resuelto),
     tarjetas,
     tabla: { descripcion, primeraColumna, columnas, filas },

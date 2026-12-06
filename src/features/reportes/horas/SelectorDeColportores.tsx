@@ -3,12 +3,16 @@
 import { useId, useRef, useState } from "react";
 import type { FocusEvent as EventoFoco, KeyboardEvent as EventoTeclado } from "react";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
+import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { cn } from "@/lib/utils";
 
 export interface OpcionDeColportor {
   id: string;
   nombre: string;
   ciudad: string;
+  /** La cuenta de la persona se dio de baja (HU-AUTH-013): se avisa bajo su nombre; se la puede elegir igual. */
+  baja?: BajaDeCuenta | null;
 }
 
 export const TEXTO_UNO_AL_MENOS = "Tiene que quedar al menos un colportor. Para ver a todos, tocá «Todos».";
@@ -149,7 +153,10 @@ export function SelectorDeColportores({
                   .map((o) => (
                     <label key={o.id} className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-control px-1 text-chico text-tinta hover:bg-marca-clara/50">
                       <input type="checkbox" checked={marcados.has(o.id)} onChange={() => alternar(o.id)} className="size-4 flex-none accent-marca" />
-                      <span className="min-w-0 wrap-anywhere">{o.nombre}</span>
+                      <span className="flex min-w-0 flex-col py-0.5">
+                        <span className="min-w-0 wrap-anywhere">{o.nombre}</span>
+                        {o.baja && <AvisoDeBaja nombre={o.nombre} baja={o.baja} />}
+                      </span>
                     </label>
                   ))}
               </fieldset>

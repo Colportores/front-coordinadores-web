@@ -203,7 +203,8 @@ describe("datos de ejemplo del diseño", () => {
 
   it("no incluye nada de clientes ni de contacto: solo ciudades, colportores, horas, acompañadas y cifras de ventas", () => {
     const claves = new Set(sim.ciudades.flatMap((c) => c.colportores.flatMap((p) => Object.keys(p))));
-    expect([...claves].sort()).toEqual(["acompaniadasPorDia", "horasPorDia", "id", "nombre", "sinDatosDesde", "ventasPorDia"]);
+    // `cuentaDadaDeBaja` (#242) es solo cuándo y quién (PROPIA o ADMIN): ningún dato de la persona.
+    expect([...claves].sort()).toEqual(["acompaniadasPorDia", "cuentaDadaDeBaja", "horasPorDia", "id", "nombre", "sinDatosDesde", "ventasPorDia"]);
     const delDia = new Set(
       sim.ciudades.flatMap((c) => c.colportores.flatMap((p) => Object.values(p.ventasPorDia).flatMap((d) => Object.keys(d)))),
     );

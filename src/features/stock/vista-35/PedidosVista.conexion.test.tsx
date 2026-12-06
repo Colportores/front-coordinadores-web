@@ -191,7 +191,7 @@ describe("«Deshacer» pasado el plazo (HU-STK-003, «Deshacer fuera de plazo»)
     expect(a.decidir).toHaveBeenCalledExactlyOnceWith({ tipo: "pedido", id: "pedido-231", accion: "autorizar" });
     expect(screen.getByText("Ya pasó el plazo para deshacer: el pedido #231 quedó como lo decidiste.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Deshacer/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("2");
+    expect(screen.getByRole("tab", { name: /^Autorizados/ })).toHaveTextContent("4");
   });
 
   it("lo mismo con una transferencia", async () => {

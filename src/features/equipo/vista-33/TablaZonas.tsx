@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AvisoDeBaja } from "@/components/AvisoDeBaja";
 import type { ColportorDeEquipo } from "@/datos/equipo/contrato";
 import { diaYMes } from "@/lib/dias";
 import { cn } from "@/lib/utils";
@@ -110,9 +111,10 @@ function GrupoDeFilas({
     <>
       {conCabecera && <CabeceraDeGrupo nombre={grupo.nombre} cantidad={pluralColportores(grupo.colportores.length)} columnas={5} />}
       {grupo.colportores.map((c) => (
-        <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && "bg-superficie-calida")}>
+        <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && !c.cuentaDadaDeBaja && "bg-superficie-calida")}>
           <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
             <span className="block wrap-anywhere">{c.nombre}</span>
+            {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
           </th>
           <td className="px-2 py-2.5 align-middle">
             <ZonaActual colportor={c} />
@@ -140,7 +142,8 @@ function GrupoDeFilas({
                 </button>
               )}
               {c.zonaActual === null ? (
-                <Link href="/ciudades" aria-label={`Asignar zona a ${c.nombre}`} className={CLASE_BOTON_PRIMARIO}>
+                // Con la cuenta dada de baja no hay zona que asignar: lo que corresponde es decidir si se la quita de la campaña (#242).
+                c.cuentaDadaDeBaja ? null : <Link href="/ciudades" aria-label={`Asignar zona a ${c.nombre}`} className={CLASE_BOTON_PRIMARIO}>
                   Asignar zona
                 </Link>
               ) : (

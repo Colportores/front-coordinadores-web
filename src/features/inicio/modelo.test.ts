@@ -11,7 +11,9 @@ import {
   horaDeActualizacion,
   horasTexto,
   momentoCortoTexto,
+  metaTexto,
   montoTexto,
+  porcentajeDeMeta,
   recienEmpieza,
   resumenDe,
   rotuloDelDia,
@@ -325,5 +327,54 @@ describe("encabezadoDeCampania (#77, canvas 37)", () => {
   it("sin ciudades: segunda línea vacía; una sola ciudad: sin separador", () => {
     expect(encabezadoDeCampania({ ...enCurso, ciudades: [] }).subtitulo).toBe("");
     expect(encabezadoDeCampania({ ...enCurso, ciudades: ["Rivera"] }).subtitulo).toBe("Rivera");
+  });
+});
+
+describe("«N% de la meta» (#249)", () => {
+  const riv = ciudad("riv", "Rivera", "Rivera");
+  const art = ciudad("art", "Artigas", "Artigas");
+  const bu = ciudad("bu", "Bella Unión", "Artigas");
+  const todas = [art, bu, riv];
+
+  it("el porcentaje: entero, puede pasar de 100, nunca baja de 0 y sin meta no hay", () => {
+    expect(porcentajeDeMeta({ metaLibros: 200, avanceLibros: 124 })).toBe(62);
+    expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: 250 })).toBe(250);
+    // «100%» solo al cumplirla: de 99,5 a 99,99 % queda en 99.
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 995 })).toBe(99);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 999 })).toBe(99);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 1000 })).toBe(100);
+    expect(porcentajeDeMeta({ metaLibros: 1000, avanceLibros: 1004 })).toBe(100);
+    expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: 0 })).toBe(0);
+    expect(porcentajeDeMeta({ metaLibros: 100, avanceLibros: -5 })).toBe(0);
+    expect(porcentajeDeMeta({ metaLibros: 0, avanceLibros: 5 })).toBeNull();
+    expect(porcentajeDeMeta(null)).toBeNull();
+    expect(porcentajeDeMeta(undefined)).toBeNull();
+  });
+
+  it("el texto: «62% de la meta» y, para la campaña, «62% de la meta · campaña»; sin meta, vacío", () => {
+    expect(metaTexto({ metaLibros: 200, avanceLibros: 124 })).toBe("62% de la meta");
+    expect(metaTexto({ metaLibros: 200, avanceLibros: 124 }, true)).toBe("62% de la meta · campaña");
+    expect(metaTexto(null, true)).toBe("");
+  });
+
+  it("la lista: cada ciudad con la suya, «Todas las ciudades» con la de la campaña y el departamento sin meta", () => {
+    const conMeta = [
+      { ...art, meta: { metaLibros: 100, avanceLibros: 71 } },
+      { ...bu, meta: null },
+      { ...riv, meta: { metaLibros: 50, avanceLibros: 25 } },
+    ];
+    const items = elementosDeLista(conMeta, { metaLibros: 150, avanceLibros: 96 }).flatMap((e) => (e.tipo === "item" ? [[e.nombre, e.metaTexto] as const] : []));
+    expect(items).toEqual([
+      ["Todas las ciudades", "64% de la meta · campaña"],
+      ["Todo el departamento", ""],
+      ["Artigas", "71% de la meta"],
+      ["Bella Unión", ""],
+      ["Rivera", "50% de la meta"],
+    ]);
+  });
+
+  it("sin la meta de la campaña, «Todas las ciudades» no tiene barra", () => {
+    const [todasLasCiudades] = elementosDeLista(todas);
+    expect(todasLasCiudades).toMatchObject({ meta: null, metaTexto: "" });
   });
 });

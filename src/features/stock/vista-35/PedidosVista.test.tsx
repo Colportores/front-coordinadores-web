@@ -145,23 +145,24 @@ describe("artboard 35A·02 · Rivera, transferencia por autorizar", () => {
   });
 });
 
-describe("artboard 35A·03 · despachados, seguimiento", () => {
+describe("artboard 35A·03 · autorizados, esperando que llegue", () => {
   it("abre #219 con los pasos y la nota de que la coordinadora no tiene nada que hacer", async () => {
     montar();
-    await userEvent.click(pestana(/^Despachados/));
+    await userEvent.click(pestana(/^Autorizados/));
+    await userEvent.click(fila("#219"));
 
     expect(fila("#219")).toHaveAttribute("aria-current", "true");
     const d = detalle("Pedido #219");
     expect(within(d).queryByRole("button", { name: /^Autorizar/ })).not.toBeInTheDocument();
-    expect(within(d).getByText(/La casa editora lo despachó el 12\/10\. Natalia lo marca como recibido/)).toBeInTheDocument();
+    expect(within(d).getByText(/Autorizado el 12\/10\. Natalia lo marca como recibido/)).toBeInTheDocument();
     const pasos = within(within(d).getByRole("list", { name: "Estado del pedido" })).getAllByRole("listitem");
     expect(pasos.map((p) => p.textContent)).toEqual([
       "✓Por autorizar (hecho)",
       "✓Autorizado (hecho)",
-      "Despachado (estado actual)",
-      "Recibido (falta)",
+      "Recibido · lo confirma Natalia (estado actual)",
     ]);
     expect(pasos[2]).toHaveAttribute("aria-current", "step");
+    expect(within(d).queryByText(/Despachado/)).not.toBeInTheDocument();
   });
 });
 
@@ -169,7 +170,7 @@ describe("pestañas, estados y casos vacíos", () => {
   it("las siete pestañas cuentan lo del canvas", () => {
     montar();
     const cuentas = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(cuentas).toEqual(["Todos10", "Por autorizar4", "Autorizados1", "Despachados2", "Recibidos2", "Rechazados1", "Transferencias2"]);
+    expect(cuentas).toEqual(["Todos10", "Borradores0", "Por autorizar4", "Autorizados3", "Recibidos2", "Rechazados1", "Transferencias2"]);
   });
 
   it.each([
@@ -299,7 +300,7 @@ describe("autorizar", () => {
     // Salió de «Por autorizar»: la lista y los conteos se corrigen y se abre el que sigue.
     expect(screen.queryByRole("button", { name: /^#231,/ })).not.toBeInTheDocument();
     expect(pestana(/^Por autorizar/)).toHaveTextContent("3");
-    expect(pestana(/^Autorizados/)).toHaveTextContent("2");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("4");
     expect(screen.getByText("4 por autorizar · 12 en la campaña")).toBeInTheDocument();
     expect(fila("#230")).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("heading", { level: 3, name: "Pedido #230" })).toHaveFocus();
@@ -315,7 +316,7 @@ describe("autorizar", () => {
     await userEvent.click(within(detalle("Pedido #231")).getByRole("button", { name: /^Autorizar/ }));
 
     const d = detalle("Pedido #231");
-    expect(within(within(d).getByRole("list", { name: "Estado del pedido" })).getByText(/^Autorizado/)).toHaveTextContent("Autorizado (estado actual)");
+    expect(within(within(d).getByRole("list", { name: "Estado del pedido" })).getByText(/^Autorizado/)).toHaveTextContent("Autorizado (hecho)");
     expect(within(d).queryByRole("button", { name: /^Autorizar/ })).not.toBeInTheDocument();
     expect(within(d).queryByRole("button", { name: /^Reducir/ })).not.toBeInTheDocument();
     expect(within(d).getByRole("heading", { level: 3 })).toHaveFocus();
@@ -436,7 +437,7 @@ describe("doble toque, falla y acciones seguidas", () => {
     await plazo();
     expect(a.decidir).toHaveBeenCalledTimes(2);
     expect(pestana(/^Por autorizar/)).toHaveTextContent("3");
-    expect(pestana(/^Autorizados/)).toHaveTextContent("2");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("4");
   });
 
   it("si la acción tira una excepción también cuenta como falla de conexión y no deja nada trabado", async () => {
@@ -487,7 +488,7 @@ describe("doble toque, falla y acciones seguidas", () => {
     expect(orden).toEqual(["pedido-231", "pedido-230"]);
     await act(async () => primera.resolver(ok({ tipo: "pedido", id: "pedido-231", accion: "autorizar" })));
     expect(pestana(/^Por autorizar/)).toHaveTextContent("2");
-    expect(pestana(/^Autorizados/)).toHaveTextContent("3");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("5");
   });
 
   it("si el primero falla, el segundo sale igual y el error queda a la vista", async () => {
@@ -501,7 +502,7 @@ describe("doble toque, falla y acciones seguidas", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("autorizar el pedido #231");
     expect(a.decidir).toHaveBeenCalledTimes(2);
     expect(pestana(/^Por autorizar/)).toHaveTextContent("3");
-    expect(pestana(/^Autorizados/)).toHaveTextContent("2");
+    expect(pestana(/^Autorizados/)).toHaveTextContent("4");
   });
 
   it("si mientras tanto se pasó a mirar otro pedido, no se le roba el foco ni se le cambia la selección", async () => {

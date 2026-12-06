@@ -131,7 +131,7 @@ describe("mundo y ámbitos", () => {
     const muchos = Array.from({ length: 300 }, (_, i) => pedido({ id: `p${i}`, numero: `#${i}`, enviadoEn: new Date(AHORA.getTime() - i * 60_000).toISOString() }));
     const m = mundo(vacios({ pedidos: muchos }));
     const r = resolverAmbito(m, AMBITO_TODAS);
-    expect(contarPestanas(r)[1].n).toBe(300);
+    expect(contarPestanas(r)[2].n).toBe(300);
     expect(construirFilas(m, solicitudesDe(r, "PEND"))).toHaveLength(300);
   });
 });
@@ -331,7 +331,7 @@ describe("decidir", () => {
     // El aviso del límite del otro pedido ya cuenta la deuda nueva.
     const m = mundo(despues);
     expect(construirDetalle(m, m.todas.find((s) => s.numero === "#232")!).aviso).toContain("$U 59.340");
-    expect(construirDetalle(m, m.todas.find((s) => s.numero === "#231")!).contexto.find((f) => f.rotulo === "Deuda actual")).toMatchObject({ valor: "$U 58.140", nota: "incluye este pedido" });
+    expect(construirDetalle(m, m.todas.find((s) => s.numero === "#231")!).contexto.find((f) => f.rotulo === "Deuda actual")).toMatchObject({ valor: "$U 58.140", nota: "ya incluye este pedido" });
   });
 
   it("rechazar un pedido no mueve ninguna deuda", () => {
@@ -365,7 +365,7 @@ describe("decidir", () => {
 
   it("lo que ya no está por autorizar no se vuelve a tocar (otro coordinador llegó antes)", () => {
     const d = datos();
-    const ya = d.pedidos.find((p) => p.estado === "DESPACHADO")!;
+    const ya = d.pedidos.find((p) => p.estado === "RECIBIDO")!;
     expect(aplicarResolucion(d, { tipo: "pedido", id: ya.id, estado: "RECHAZADO", resueltoEn: "2026-10-22T21:00:00.000Z", motivoDeRechazo: "x" })).toEqual(d);
   });
 
@@ -543,7 +543,7 @@ describe("reducir cantidades y «Deshacer» de los pedidos (#93, 42A·03 y 42A·
     const det = construirDetalle(construirMundo(despues), s);
     expect(det.tituloItems).toBe("LO QUE AUTORIZASTE");
     expect(det.rotuloDelTotal).toBe("Monto autorizado");
-    expect(det.nota).toBe("Reducido: autorizaste 39 de los 48 que pidió.");
+    expect(det.nota).toBe("Reducido: autorizaste 39 de los 48 que pidió. Autorizado el 22/10. Emiliano lo marca como recibido desde el celular cuando le llegan los libros.");
     expect(det.items[0]).toMatchObject({ cantidad: "5", unidad: "$U 1.450 c/u · pidió 10" });
     expect(det.items[2].unidad).toBe("$U 190 c/u");
     expect(construirFilas(construirMundo(despues), [s])[0]).toMatchObject({ que: "3 productos · 39 de 48 unidades · reducido", monto: "$U 20.870" });

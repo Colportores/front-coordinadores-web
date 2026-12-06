@@ -14,17 +14,23 @@ import { construirRiel } from "../vista-34/modelo";
 import { BandejaDePedidos } from "./BandejaDePedidos";
 import { DetalleDePedido } from "./DetalleDePedido";
 import { DialogoDelLimite } from "./DialogoDelLimite";
+import { FormularioDePedido } from "./FormularioDePedido";
 import {
   AMBITO_TODAS,
+  FORMULARIO_VACIO,
   acotarCantidad,
+  ambitoParaVer,
   aplicarDiferenciaDecidida,
   aplicarPedidoLeido,
   sePuedeDescontar,
   aplicarResolucionConEfecto,
+  borradorCompleto,
   cantidadesAutorizadas,
   cantidadesPedidas,
   claveQueLaReemplaza,
   claveVigente,
+  conPedidoCargado,
+  conPedidoConfirmado,
   construirDetalle,
   construirFilas,
   construirLista,
@@ -34,18 +40,28 @@ import {
   deshacerResolucion,
   estaEnPestana,
   estadoDeResolucion,
+  faltaDelFormulario,
+  formularioDeBorrador,
+  formularioEstaVacio,
   mismoAmbito,
   money,
   nombreDeDeshacer,
   notaDelLimite,
+  pedidoDelFormulario,
+  pedidoNuevoDe,
   resolucionProvisional,
   resolverAmbito,
+  sinBorrador,
+  sinPedidoCargado,
   solicitudesDe,
+  textoDeAltaDiferida,
   textoDeDecisionDiferida,
+  textoDeNotaMuyLarga,
   textoDeDiferenciaDecidida,
   textoDePestanaVacia,
   type Ambito,
   type EfectoEnLaDeuda,
+  type Formulario,
   type Pestana,
   type Solicitud,
 } from "./modelo";
@@ -56,6 +72,22 @@ interface Aviso {
   texto: string;
   /** Un aviso de éxito con clave reemplaza al anterior de la misma clave (lo que se decide de un pedido no se apila contradiciéndose, #241). */
   clave?: string;
+  /** Una salida para lo que no se pudo hacer sin perder lo cargado (por ejemplo «Abrir de nuevo» el pedido que no salió). */
+  accion?: { texto: string; alActivar: () => void };
+}
+
+/**
+ * Un pedido que el coordinador cargó y autorizó en el mismo paso, dentro de sus 8 s de «Deshacer» (35 · B·04): la bandeja ya lo
+ * muestra autorizado, pero recién sale al servidor cuando se cierra el plazo. `id` es el del pedido en la bandeja (el
+ * provisional, o el del borrador que se autoriza); `anterior` es ese borrador, para devolverlo si se deshace.
+ */
+interface AltaDiferida {
+  id: string;
+  formulario: Formulario;
+  anterior?: PedidoDeColportor;
+  colportor: string;
+  total: number;
+  numero: string;
 }
 
 /**
@@ -120,10 +152,23 @@ export function PedidosVista({
   const [descontando, setDescontando] = useState<ReadonlySet<string>>(new Set());
   const [guardandoDiferencia, setGuardandoDiferencia] = useState<ReadonlySet<string>>(new Set());
   const [avisos, setAvisos] = useState<Aviso[]>([]);
+  // «Cargar pedido» (35 · grupo B): lo que se está armando, si ya se intentó guardar con algo que falta y si el borrador se está guardando.
+  const [formulario, setFormulario] = useState<Formulario | null>(null);
+  // Cuántas veces se tocó «Autorizar» o «Guardar borrador» con algo que falta (más de cero: los campos se ven marcados).
+  const [intentos, setIntentos] = useState(0);
+  const intento = intentos > 0;
+  const [guardandoBorrador, setGuardandoBorrador] = useState(false);
+  const [eliminando, setEliminando] = useState<ReadonlySet<string>>(new Set());
 
   const raiz = useRef<HTMLDivElement>(null);
   const focoPendiente = useRef<string | null>(null);
   const guardandoLimite = useRef(false);
+  const guardandoElBorrador = useRef(false);
+  const numeroDeAlta = useRef(0);
+  const formularioAhora = useRef<Formulario | null>(null);
+  const datosAhora = useRef(inicial);
+  // Lo que cada pedido cargado y autorizado dentro de su plazo sumó a la deuda, para devolverlo exacto.
+  const efectosDeAlta = useRef(new Map<string, number>());
   // Una decisión sobre lo que no llegó por pedido a la vez (el doble toque no manda dos veces); dos pedidos distintos no se pisan.
   const diferenciasEnCamino = useRef(new Set<string>());
   const numeroDeAviso = useRef(0);
@@ -148,6 +193,8 @@ export function PedidosVista({
   const ultimo = useRef({ clave, filas, pestana });
   useEffect(() => {
     ultimo.current = { clave, filas, pestana };
+    formularioAhora.current = formulario;
+    datosAhora.current = datos;
   });
 
   // Tras un cambio que quita o apaga el botón apretado, el foco vuelve a un lugar con sentido.
@@ -166,15 +213,27 @@ export function PedidosVista({
     setElegida(null);
   };
 
+  /** Elegir un pedido de la bandeja cierra el formulario solo si está vacío: lo que ya se cargó no se pierde por un toque de más. */
+  const elegirFila = (claveElegida: string) => {
+    if (formulario && !formularioEstaVacio(formulario)) {
+      avisar("info", "Tenés un pedido a medio cargar: terminalo, guardalo como borrador o cerralo con ✕ para ver otro.");
+      return;
+    }
+    if (formulario) setFormulario(null);
+    setElegida(claveElegida);
+  };
+
   const elegirPestana = (destino: Pestana, conFoco: boolean) => {
     setPestana(destino);
     setElegida(null);
     if (conFoco) focoPendiente.current = `pestana-${destino}`;
   };
 
-  const avisar = useCallback((tipo: Aviso["tipo"], texto: string, clave?: string) => {
+  const avisar = useCallback((tipo: Aviso["tipo"], texto: string, extra?: Pick<Aviso, "accion" | "clave">) => {
     numeroDeAviso.current += 1;
-    const nuevo: Aviso = { id: numeroDeAviso.current, tipo, texto, ...(clave === undefined ? {} : { clave }) };
+    const clave = extra?.clave;
+    const accion = extra?.accion;
+    const nuevo: Aviso = { id: numeroDeAviso.current, tipo, texto, ...(clave === undefined ? {} : { clave }), ...(accion ? { accion } : {}) };
     setAvisos((previos) => {
       const todos = [...(clave === undefined || tipo !== "exito" ? previos : previos.filter((a) => !(a.tipo === "exito" && a.clave === clave))), nuevo];
       while (todos.length > MAXIMO_DE_AVISOS) {
@@ -378,7 +437,7 @@ export function PedidosVista({
         return siguientes;
       });
       // Lo que se decide de un pedido reemplaza al aviso anterior del mismo pedido («queda esperando» y después «Descontaste»).
-      avisar("exito", textoDeDiferenciaDecidida(s, r), `diferencia:${pedidoId}`);
+      avisar("exito", textoDeDiferenciaDecidida(s, r), { clave: `diferencia:${pedidoId}` });
       focoPendiente.current = "detalle";
     })().finally(() => {
       diferenciasEnCamino.current.delete(pedidoId);
@@ -416,7 +475,212 @@ export function PedidosVista({
     focoPendiente.current = "rechazar";
   };
 
-  const vacio = mundo.todas.length === 0;
+  // ---- Cargar un pedido a nombre del colportor (35 · grupo B) ----
+  const para = datos.paraCargarPedido;
+  const puedeCargar = Boolean(acciones.cargarPedido && para);
+
+  const abrirFormulario = (f: Formulario) => {
+    setFormulario(f);
+    setIntentos(0);
+    focoPendiente.current = "colportor";
+  };
+
+  const cerrarFormulario = () => {
+    if (guardandoElBorrador.current) return;
+    setFormulario(null);
+    setIntentos(0);
+    focoPendiente.current = "cargar-pedido";
+  };
+
+  /**
+   * Vuelve a abrir lo que se había cargado y no salió (o que se deshizo): nada se pierde. Si ya hay otro pedido a medio cargar no se
+   * le pisa: el aviso lleva «Abrir de nuevo» para cuando lo termine.
+   */
+  const devolverAlFormulario = (f: Formulario, tipo: "error" | "info", texto: string) => {
+    const abierto = formularioAhora.current;
+    if (!abierto || formularioEstaVacio(abierto)) {
+      abrirFormulario(f);
+      if (tipo === "error") avisar("error", texto);
+      return;
+    }
+    avisar(tipo, `${texto} Terminá o cerrá el pedido que tenés abierto y abrí este de nuevo.`, {
+      accion: {
+        texto: "Abrir de nuevo",
+        alActivar: () => {
+          const ahora = formularioAhora.current;
+          if (ahora && !formularioEstaVacio(ahora)) avisar("info", "Terminá o cerrá el pedido que tenés abierto antes de abrir este.");
+          else abrirFormulario(f);
+        },
+      },
+    });
+  };
+
+  /** Deja a la vista el pedido recién cargado: su ciudad, su pestaña y el detalle abierto. */
+  const verPedido = (pedido: PedidoDeColportor, destino: Pestana) => {
+    setAmbito(ambitoParaVer(mundo, ambito, pedido.ciudadId));
+    setPestana(destino);
+    setElegida(`pedido:${pedido.id}`);
+    focoPendiente.current = "detalle";
+  };
+
+  // Cargar y autorizar no sale al toque: se ve autorizado, queda 8 s el aviso con «Deshacer» y recién ahí se manda (como autorizar
+  // cualquier pedido). Si no sale, se devuelve la deuda, el pedido sale de la bandeja y lo cargado vuelve al formulario.
+  const altas = useValidacionesDiferidas<AltaDiferida>({
+    enviar: async (a) => {
+      const cargar = acciones.cargarPedido;
+      const paraAhora = datosAhora.current.paraCargarPedido;
+      let resultado: ResultadoDeAccion<{ id: string; numero: string; estado: "BORRADOR" | "AUTORIZADO"; cargadoEn: string }>;
+      if (!cargar || !paraAhora) {
+        resultado = { ok: false, causa: "rechazado", mensaje: "Ya no se puede cargar el pedido." };
+      } else {
+        try {
+          resultado = await cargar(pedidoNuevoDe(a.formulario, paraAhora, true));
+        } catch {
+          resultado = { ok: false, causa: "sin-conexion" };
+        }
+      }
+      if (resultado.ok) {
+        efectosDeAlta.current.delete(a.id);
+        const cargado = resultado.valor;
+        setDatos((previos) => conPedidoConfirmado(previos, a.id, cargado));
+        if (cargado.id !== a.id && ultimo.current.clave === `pedido:${a.id}`) setElegida(`pedido:${cargado.id}`);
+        return true;
+      }
+      const efecto = efectosDeAlta.current.get(a.id) ?? 0;
+      efectosDeAlta.current.delete(a.id);
+      setDatos((previos) => sinPedidoCargado(previos, a.id, efecto, a.anterior));
+      const texto = `${mensajeDeFalla(resultado, `autorizar el pedido de ${a.colportor}`)} No se perdió nada de lo que cargaste.`;
+      if (a.anterior) {
+        avisar("error", `${texto} Sigue como borrador.`);
+      } else {
+        devolverAlFormulario(a.formulario, "error", texto);
+      }
+      return false;
+    },
+  });
+
+  /** Lo que falta o sobra en lo cargado: si algo no está bien, marca los campos y lleva el foco al primero. */
+  const formularioValido = (f: Formulario): boolean => {
+    if (!para) return false;
+    const falta = faltaDelFormulario(f, para);
+    if (!falta.texto && !textoDeNotaMuyLarga(f.nota)) return true;
+    setIntentos((n) => n + 1);
+    focoPendiente.current = falta.colportor ? "colportor" : falta.productos ? "buscar-producto" : "nota";
+    return false;
+  };
+
+  const autorizarCargado = (f: Formulario) => {
+    if (!para || !acciones.cargarPedido || guardandoElBorrador.current) return;
+    numeroDeAlta.current += 1;
+    const pedido = pedidoDelFormulario(datos, f, "AUTORIZADO", new Date().toISOString(), undefined, `pedido-nuevo-${numeroDeAlta.current}`);
+    if (!pedido) return;
+    const anterior = f.borradorId === null ? undefined : datos.pedidos.find((p) => p.id === f.borradorId);
+    const total = pedido.lineas.reduce((suma, l) => suma + l.cantidad * l.costoUnitario, 0);
+    if (!altas.programar({ id: pedido.id, formulario: f, ...(anterior ? { anterior } : {}), colportor: pedido.colportorNombre, total, numero: pedido.numero })) return;
+    setDatos((previos) => {
+      const cargado = conPedidoCargado(previos, pedido);
+      efectosDeAlta.current.set(pedido.id, cargado.efecto);
+      return cargado.datos;
+    });
+    setFormulario(null);
+    setIntentos(0);
+    verPedido(pedido, "AUT");
+  };
+
+  const autorizarDelFormulario = () => {
+    if (formulario && formularioValido(formulario)) autorizarCargado(formulario);
+  };
+
+  const guardarBorrador = () => {
+    const cargar = acciones.cargarPedido;
+    const f = formulario;
+    if (!f || !para || !cargar || guardandoElBorrador.current || !formularioValido(f)) return;
+    guardandoElBorrador.current = true;
+    setGuardandoBorrador(true);
+    const envio = (async () => {
+      let resultado: ResultadoDeAccion<{ id: string; numero: string; estado: "BORRADOR" | "AUTORIZADO"; cargadoEn: string }>;
+      try {
+        resultado = await cargar(pedidoNuevoDe(f, para, false));
+      } catch {
+        resultado = { ok: false, causa: "sin-conexion" };
+      }
+      if (!resultado.ok) {
+        avisar("error", `${mensajeDeFalla(resultado, "guardar el borrador")} Lo que cargaste sigue en el formulario.`);
+        return;
+      }
+      const pedido = pedidoDelFormulario(datosAhora.current, f, "BORRADOR", new Date().toISOString(), resultado.valor);
+      if (!pedido) return;
+      setDatos((previos) => conPedidoCargado(previos, pedido).datos);
+      setFormulario(null);
+      setIntentos(0);
+      verPedido(pedido, "BOR");
+      avisar("exito", `Guardaste el borrador del pedido de ${pedido.colportorNombre.trim().split(/\s+/)[0]}. Solo lo ves vos y todavía no suma deuda.`);
+    })().finally(() => {
+      guardandoElBorrador.current = false;
+      setGuardandoBorrador(false);
+    });
+    registrarEnvio(envio);
+  };
+
+  const deshacerAlta = (a: AltaDiferida) => {
+    if (!altas.deshacer(a.id)) {
+      avisar("info", `Ya pasó el plazo para deshacer: el pedido de ${a.colportor} quedó autorizado.`);
+      return;
+    }
+    const efecto = efectosDeAlta.current.get(a.id) ?? 0;
+    efectosDeAlta.current.delete(a.id);
+    setDatos((previos) => sinPedidoCargado(previos, a.id, efecto, a.anterior));
+    if (a.anterior) {
+      verPedido(a.anterior, "BOR");
+      return;
+    }
+    devolverAlFormulario(a.formulario, "info", `Se deshizo la autorización del pedido de ${a.colportor}: lo que cargaste volvió al formulario.`);
+  };
+
+  const autorizarBorrador = (s: Solicitud) => {
+    const pedido = s.pedido;
+    if (!pedido || !para) return;
+    if (!borradorCompleto(pedido, para)) {
+      avisar("error", "Algún producto de este borrador ya no está en el catálogo: abrilo con «Editar» para revisarlo antes de autorizarlo.");
+      return;
+    }
+    autorizarCargado(formularioDeBorrador(pedido, para));
+  };
+
+  const editarBorrador = (s: Solicitud) => {
+    if (s.pedido && para) abrirFormulario(formularioDeBorrador(s.pedido, para));
+  };
+
+  const eliminarBorrador = (s: Solicitud) => {
+    const eliminar = acciones.eliminarBorrador;
+    const pedido = s.pedido;
+    if (!eliminar || !pedido || eliminando.has(pedido.id)) return;
+    setEliminando((previos) => new Set(previos).add(pedido.id));
+    const envio = (async () => {
+      let resultado: ResultadoDeAccion<{ id: string }>;
+      try {
+        resultado = await eliminar(pedido.id);
+      } catch {
+        resultado = { ok: false, causa: "sin-conexion" };
+      }
+      if (!resultado.ok) {
+        avisar("error", `${mensajeDeFalla(resultado, `eliminar el borrador ${pedido.numero}`)} Sigue en «Borradores».`);
+        return;
+      }
+      setDatos((previos) => sinBorrador(previos, pedido.id));
+      avisar("exito", `Eliminaste el borrador ${pedido.numero} de ${pedido.colportorNombre}.`);
+      focoPendiente.current = "pestana-BOR";
+    })().finally(() => {
+      setEliminando((previos) => {
+        const siguientes = new Set(previos);
+        siguientes.delete(pedido.id);
+        return siguientes;
+      });
+    });
+    registrarEnvio(envio);
+  };
+
+  const vacio = mundo.todas.length === 0 && !formulario;
 
   return (
     <div ref={raiz} className={cn("grid min-h-0 flex-1 bg-fondo", listaAbierta ? "grid-cols-[320px_minmax(0,1fr)]" : "grid-cols-[68px_minmax(0,1fr)]")}>
@@ -476,6 +740,26 @@ export function PedidosVista({
                 Editar
               </AccionNoDisponible>
             )}
+            {puedeCargar ? (
+              <button
+                type="button"
+                data-foco="cargar-pedido"
+                onClick={() => {
+                  if (formulario) raiz.current?.querySelector<HTMLElement>('[data-foco="colportor"]')?.focus();
+                  else abrirFormulario(FORMULARIO_VACIO);
+                }}
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-control border border-marca bg-marca px-3.5 text-chico font-semibold whitespace-nowrap text-superficie focus-visible:ring-[3px] focus-visible:ring-acento/50 focus-visible:outline-none"
+              >
+                + Cargar pedido
+              </button>
+            ) : (
+              <AccionNoDisponible
+                aria-label="Cargar pedido"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-control border border-marca bg-marca px-3.5 text-chico font-semibold whitespace-nowrap text-superficie"
+              >
+                + Cargar pedido
+              </AccionNoDisponible>
+            )}
           </div>
         </div>
 
@@ -495,6 +779,21 @@ export function PedidosVista({
               </button>
             </div>
           ))}
+          {altas.avisos.map((a) => (
+            <div key={`deshacer-alta-${a.id}`} className="flex items-center justify-between gap-3 rounded-control bg-exito-fondo px-3 py-2 text-chico text-exito">
+              <span className="wrap-anywhere">{textoDeAltaDiferida(a.colportor, a.total)}</span>
+              <button
+                type="button"
+                aria-label={`Deshacer · 8 s: autorización del pedido ${a.numero}`}
+                onClick={() => deshacerAlta(a)}
+                onFocus={() => altas.pausar(a.id)}
+                onBlur={() => altas.reanudar(a.id)}
+                className="inline-flex min-h-7 flex-none cursor-pointer items-center rounded-control px-2 font-semibold whitespace-nowrap underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-marca-media"
+              >
+                Deshacer · 8 s
+              </button>
+            </div>
+          ))}
           {avisos.map((aviso) => (
             <div
               key={aviso.id}
@@ -505,6 +804,15 @@ export function PedidosVista({
               )}
             >
               <span className="wrap-anywhere">{aviso.tipo === "exito" ? `✓ ${aviso.texto}` : aviso.texto}</span>
+              {aviso.accion && (
+                <button
+                  type="button"
+                  onClick={aviso.accion.alActivar}
+                  className="inline-flex min-h-7 flex-none cursor-pointer items-center rounded-control px-2 font-semibold whitespace-nowrap underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-marca-media"
+                >
+                  {aviso.accion.texto}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Cerrar el aviso"
@@ -519,7 +827,8 @@ export function PedidosVista({
 
         {vacio ? (
           <p role="status" className="rounded-tarjeta border border-borde bg-superficie px-[18px] py-6 text-center text-chico text-tinta-suave">
-            Todavía no hay pedidos ni transferencias en esta campaña. Cuando un colportor arme uno desde su teléfono, aparece acá para autorizarlo.
+            Todavía no hay pedidos ni transferencias en esta campaña. Cuando un colportor arme uno desde su teléfono, aparece acá para autorizarlo
+            {puedeCargar ? "; si te lo pide de palabra, cargalo vos con «+ Cargar pedido»." : "."}
           </p>
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(460px,1fr)_minmax(420px,560px)] gap-4">
@@ -529,19 +838,34 @@ export function PedidosVista({
               alElegirPestana={elegirPestana}
               filas={filas}
               claveAbierta={clave}
-              alElegirFila={setElegida}
+              alElegirFila={elegirFila}
               textoVacio={textoDePestanaVacia(pestana, resuelto.lugar, pestana === "PEND" ? transferenciasPorAutorizar : 0)}
               accionVacio={pestana === "PEND" && transferenciasPorAutorizar > 0 ? { texto: "Ver transferencias", alActivar: () => elegirPestana("TRF", true) } : undefined}
               nombreDeLaLista={`Pedidos de ${resuelto.titulo}`}
             />
             <div className="min-h-0 overflow-x-hidden overflow-y-auto rounded-tarjeta border border-borde bg-superficie px-[18px] py-4">
-              {detalle && abierta ? (
+              {formulario && para ? (
+                <FormularioDePedido
+                  para={para}
+                  ciudades={datos.ciudades}
+                  limite={mundo.limite}
+                  formulario={formulario}
+                  intento={intento}
+                  guardando={guardandoBorrador}
+                  alCambiar={(siguiente) => {
+                    if (!guardandoElBorrador.current) setFormulario(siguiente);
+                  }}
+                  alAutorizar={autorizarDelFormulario}
+                  alGuardarBorrador={guardarBorrador}
+                  alCerrar={cerrarFormulario}
+                />
+              ) : detalle && abierta ? (
                 <DetalleDePedido
                   key={detalle.clave}
                   detalle={detalle}
                   rechazando={rechazando.has(detalle.clave)}
                   motivoInicial={borradores[detalle.clave] ?? ""}
-                  alAutorizar={() => decidirConDeshacer(abierta, "autorizar")}
+                  alAutorizar={() => (abierta.estado === "BOR" ? autorizarBorrador(abierta) : decidirConDeshacer(abierta, "autorizar"))}
                   alAbrirRechazo={() => abrirRechazo(abierta)}
                   alCancelarRechazo={() => cancelarRechazo(abierta)}
                   alConfirmarRechazo={(motivo) => decidirConDeshacer(abierta, "rechazar", motivo)}
@@ -550,6 +874,9 @@ export function PedidosVista({
                   alCambiarCantidad={(indice, nueva) => cambiarCantidad(abierta, indice, nueva)}
                   alCancelarReduccion={() => cancelarReduccion(abierta)}
                   alAutorizarReducido={() => autorizarReducido(abierta)}
+                  alEditarBorrador={puedeCargar ? () => editarBorrador(abierta) : undefined}
+                  alEliminarBorrador={acciones.eliminarBorrador ? () => eliminarBorrador(abierta) : undefined}
+                  eliminando={eliminando.has(abierta.id)}
                   diferencia={{
                     disponible: acciones.decidirDiferencia !== undefined,
                     confirmando: descontando.has(detalle.clave),
