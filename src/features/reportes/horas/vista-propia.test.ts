@@ -25,11 +25,24 @@ describe("vista propia · gráficos", () => {
   });
 
   it("quitar saca ese gráfico y deja a los demás; el último no se quita (la base toma [] por «los de todos»)", () => {
-    const sin = quitarGrafico(SIN_PREFERENCIAS, 0);
+    const sin = quitarGrafico(SIN_PREFERENCIAS, 0, true);
     expect(sin.graficos.map((g) => g.cifra)).toEqual(["presentaciones", "ventas", "porCobrar"]);
     const uno: PreferenciasDeReporte = { columnas: [], graficos: [{ cifra: "ventas", tipo: "barras", periodo: "ultimas_8" }] };
-    expect(sePuedeQuitar(uno)).toBe(false);
-    expect(quitarGrafico(uno, 0).graficos).toHaveLength(1);
+    expect(sePuedeQuitar(uno, false)).toBe(false);
+    expect(quitarGrafico(uno, 0, false).graficos).toHaveLength(1);
+  });
+
+  it("con el % por cobrar oculto (V2) los gráficos que no se ven no cuentan: se quitan hasta que queda uno visible, no cero", () => {
+    // Los de todos son cuatro y el último (% por cobrar) no se dibuja: se ven tres.
+    let p = SIN_PREFERENCIAS;
+    expect(sePuedeQuitar(p, false)).toBe(true);
+    p = quitarGrafico(p, 0, false);
+    p = quitarGrafico(p, 0, false);
+    expect(p.graficos.map((g) => g.cifra)).toEqual(["ventas", "porCobrar"]);
+    expect(sePuedeQuitar(p, false)).toBe(false);
+    expect(quitarGrafico(p, 0, false)).toBe(p);
+    // Con el % por cobrar a la vista, ahí sí se puede quitar el de ventas.
+    expect(sePuedeQuitar(p, true)).toBe(true);
   });
 
   it("sumar agrega un gráfico de barras con la primera cifra que todavía no tiene, y dice dónde quedó", () => {

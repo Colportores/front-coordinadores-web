@@ -290,6 +290,25 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
     expect(guardar).not.toHaveBeenCalled();
   });
 
+  it("con el % por cobrar oculto (V2) el gráfico que no se ve no cuenta: al quedar uno solo a la vista ya no se quita y nunca se guarda una lista sin gráficos visibles", async () => {
+    const user = userEvent.setup();
+    const guardar = mock();
+    vista(undefined, guardar);
+    for (const etiqueta of ["VENTAS", "PRESENTACIONES"]) {
+      await user.click(botonDelGrafico(etiqueta));
+      await user.click(within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Quitar gráfico" }));
+    }
+    expect(tarjetas()).toEqual(["HORAS"]);
+    await user.click(botonDelGrafico("HORAS"));
+    const quitar = within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "Quitar gráfico" });
+    expect(quitar).toHaveAccessibleDescription(/único gráfico/);
+    await user.click(quitar);
+
+    expect(tarjetas()).toEqual(["HORAS"]);
+    await waitFor(() => expect(guardar).toHaveBeenCalledTimes(2));
+    expect(guardar.mock.calls.at(-1)![0].graficos.map((g) => g.cifra)).toEqual(["horas", "porCobrar"]);
+  });
+
   it("«+ Sumar un gráfico» suma uno con una cifra que todavía no tiene y abre su editor", async () => {
     const user = userEvent.setup();
     const guardar = mock();

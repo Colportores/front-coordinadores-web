@@ -421,10 +421,10 @@ export function ReporteHoras({
                       <EditorDeGrafico
                         grafico={grafico}
                         porCobrar={mostrarPorCobrar}
-                        sePuedeQuitar={sePuedeQuitar(vista.preferencias)}
+                        sePuedeQuitar={sePuedeQuitar(vista.preferencias, mostrarPorCobrar)}
                         alCambiar={(cambio) => cambiarVista(cambiarGrafico(vista.preferencias, indice, cambio))}
                         alQuitar={() => {
-                          cambiarVista(quitarGrafico(vista.preferencias, indice));
+                          cambiarVista(quitarGrafico(vista.preferencias, indice, mostrarPorCobrar));
                           cerrarEditor("sumar-grafico");
                         }}
                         alCerrar={() => cerrarEditor(`grafico:${indice}`)}

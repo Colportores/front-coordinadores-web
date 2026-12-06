@@ -32,19 +32,25 @@ export function cambiarGrafico(preferencias: PreferenciasDeReporte, indice: numb
   return { ...preferencias, graficos };
 }
 
+/** Cuántos gráficos se ven: el % por cobrar (V2) está en la lista pero no se dibuja mientras está apagado. */
+function visibles(graficos: readonly GraficoElegido[], porCobrar: boolean): number {
+  return graficos.filter((g) => porCobrar || g.cifra !== "porCobrar").length;
+}
+
 /**
- * Quita un gráfico. El último no se quita: la base toma `[]` como «los gráficos de todos», así que sin gráficos no hay cómo guardarlo.
- * Devuelve la misma elección si no se puede.
+ * Quita un gráfico. El último que se ve no se quita: la base toma `[]` como «los gráficos de todos», y con el % por cobrar oculto
+ * la lista no puede quedar sin ninguno que se vea. Devuelve la misma elección si no se puede.
  */
-export function quitarGrafico(preferencias: PreferenciasDeReporte, indice: number): PreferenciasDeReporte {
+export function quitarGrafico(preferencias: PreferenciasDeReporte, indice: number, porCobrar: boolean): PreferenciasDeReporte {
   const graficos = graficosParaEditar(preferencias);
-  if (graficos.length <= 1 || !graficos[indice]) return preferencias;
+  const quitado = graficos[indice];
+  if (!quitado || !sePuedeQuitar(preferencias, porCobrar)) return preferencias;
   return { ...preferencias, graficos: graficos.filter((_, i) => i !== indice) };
 }
 
-/** ¿Se puede quitar el gráfico? No si es el único que queda. */
-export function sePuedeQuitar(preferencias: PreferenciasDeReporte): boolean {
-  return graficosParaEditar(preferencias).length > 1;
+/** ¿Se puede quitar un gráfico? No si es el único que se ve (los ocultos no cuentan). */
+export function sePuedeQuitar(preferencias: PreferenciasDeReporte, porCobrar: boolean): boolean {
+  return visibles(graficosParaEditar(preferencias), porCobrar) > 1;
 }
 
 export function sePuedeSumar(preferencias: PreferenciasDeReporte): boolean {
