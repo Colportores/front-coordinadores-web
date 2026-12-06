@@ -101,6 +101,8 @@ const completas = (cambios: Respuestas = {}): Respuestas => ({
   historial_de_acompaniamientos: [historial()],
   acompaniamientos_por_colportor: [tabla()],
   colportores_de_campania: [],
+  // Sin la 0224 publicada (los quitados de la campaña): el filtro «Dados de baja» queda con las cuentas dadas de baja, como antes.
+  inscripciones_dadas_de_baja_de_la_campania: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
   // Sin las RPC de becas publicadas (`becas-rpc.test.ts` prueba el mapeo): la vista queda sin pestaña «Becas».
   carreras_de_beca: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
   becas_de_campania: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
@@ -780,5 +782,83 @@ describe("becas", () => {
     await expect(fuente.asignarTipoDeBeca(CAMPANIA, EMILIANO, "media")).resolves.toMatchObject({ ok: true });
     expect(llamarRpc).toHaveBeenCalledWith("elegir_carrera", { p_campania_id: CAMPANIA, p_usuario_id: EMILIANO, p_carrera_id: SANTIAGO });
     expect(llamarRpc).toHaveBeenCalledWith("asignar_beca", { p_campania_id: CAMPANIA, p_usuarios: [EMILIANO], p_tipo: "MEDIA" });
+  });
+});
+
+describe("los quitados de la campaña (0224, #254)", () => {
+  /** Una fila de `inscripciones_dadas_de_baja_de_la_campania()`. */
+  const quitado = (parcial: Record<string, unknown> = {}) => ({
+    usuario_id: SANTIAGO,
+    nombre: "Agustín",
+    apellido: "Barreto",
+    alta_en: "2026-09-01T13:00:00+00:00",
+    baja_en: "2026-10-13T20:00:00+00:00",
+    ciudad_id: RIVERA,
+    ciudad_nombre: "Rivera",
+    zona_id: "z-9",
+    zona_nombre: "Lagunón",
+    zona_eliminada: false,
+    cuenta_dada_de_baja_en: null,
+    cuenta_dada_de_baja_origen: null,
+    ...parcial,
+  });
+
+  it("vienen aparte de los inscriptos, como filas de Equipo: sin zona de hoy, con la última como zona anterior, sin casas ni acompañamientos que contar", async () => {
+    const { cliente, llamarRpc } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: [quitado()] }));
+
+    const datos = await crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad();
+
+    expect(datos?.colportores.map((c) => c.id)).toEqual([EMILIANO]);
+    expect(datos?.quitados).toEqual([
+      {
+        id: SANTIAGO,
+        nombre: "Agustín Barreto",
+        ciudadId: RIVERA,
+        zonaActual: null,
+        zonasAnteriores: [{ nombre: "Lagunón", desde: "2026-09-01", hasta: "2026-10-13", eliminada: false, inicial: false }],
+        casasRegistradas: 0,
+        acompanamientos: [],
+        contadoDesde: "2026-09-01",
+        quitadoDeLaCampania: { alta: "2026-09-01", baja: "2026-10-13" },
+      },
+    ]);
+    expect(llamarRpc).toHaveBeenCalledWith("inscripciones_dadas_de_baja_de_la_campania", expect.objectContaining({ p_campania_id: CAMPANIA }));
+  });
+
+  it("la zona dada de baja figura igual, quien nunca tuvo zona no tiene ninguna, y la cuenta dada de baja viaja con su origen", async () => {
+    const { cliente } = clienteCon(
+      completas({
+        inscripciones_dadas_de_baja_de_la_campania: [
+          quitado({ zona_eliminada: true }),
+          quitado({ usuario_id: ROCIO, zona_id: null, zona_nombre: null, ciudad_id: null, ciudad_nombre: null, cuenta_dada_de_baja_en: "2026-11-02T15:00:00+00:00", cuenta_dada_de_baja_origen: "ADMIN" }),
+        ],
+      }),
+    );
+
+    const datos = await crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad();
+
+    expect(datos?.quitados?.[0].zonasAnteriores[0]).toMatchObject({ nombre: "Lagunón", eliminada: true });
+    expect(datos?.quitados?.[1]).toMatchObject({ ciudadId: null, zonasAnteriores: [], cuentaDadaDeBaja: { origen: "ADMIN", en: "2026-11-02" } });
+  });
+
+  it("sin la función publicada no hay `quitados` (el filtro queda con las cuentas dadas de baja); sin nadie quitado, la lista va vacía", async () => {
+    const sinFuncion = clienteCon(completas());
+    expect((await crearFuentePestanaRpc(sinFuncion.cliente, AHORA).obtenerEquipoPorCiudad())?.quitados).toBeUndefined();
+
+    const nadie = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: [] }));
+    expect((await crearFuentePestanaRpc(nadie.cliente, AHORA).obtenerEquipoPorCiudad())?.quitados).toEqual([]);
+  });
+
+  it("una caída al leerlos no se toma por «nadie»: la vista falla entera", async () => {
+    const caida = new ErrorSupabase("upstream", 503);
+    const { cliente } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: caida }));
+
+    await expect(crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad()).rejects.toBe(caida);
+  });
+
+  it("una fecha que no es una fecha es una respuesta inesperada", async () => {
+    const { cliente } = clienteCon(completas({ inscripciones_dadas_de_baja_de_la_campania: [quitado({ baja_en: "ayer" })] }));
+
+    await expect(crearFuentePestanaRpc(cliente, AHORA).obtenerEquipoPorCiudad()).rejects.toBeInstanceOf(RespuestaInesperada);
   });
 });

@@ -35,6 +35,11 @@ export interface ColportorDelDia {
    * Es solo visual: sin umbral ni alerta.
    */
   ultimoPushAt: string | null;
+  /**
+   * Cuándo empezó su jornada abierta (ISO 8601; `jornada_desde` de `tablero_de_inicio()`, 0224, backend-supabase#355): la hora del «En jornada ·
+   * desde 08:40» de su ficha. `null` o ausente si no tiene una jornada abierta o la base todavía no trae el dato.
+   */
+  jornadaDesde?: string | null;
 }
 
 /**
@@ -70,6 +75,8 @@ export interface ColportorSinZona {
   /** Cuándo se inscribió (ISO 8601). */
   inscriptoAt: string;
   ultimoPushAt: string | null;
+  /** Ver `ColportorDelDia.jornadaDesde`. */
+  jornadaDesde?: string | null;
 }
 
 /**

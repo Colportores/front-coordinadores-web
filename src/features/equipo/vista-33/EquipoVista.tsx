@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { becasDeEquipoVisibles } from "@/config/flags";
-import type { AcompanamientoDeColportor, DatosEquipoPorCiudad } from "@/datos/equipo/contrato";
+import type { AcompanamientoDeColportor, ColportorDeEquipo, DatosEquipoPorCiudad } from "@/datos/equipo/contrato";
 import { useEnLinea } from "@/lib/en-linea";
 import { cn } from "@/lib/utils";
 
 import type { AccionesEquipo } from "./acciones";
 import { DialogoQuitarDeCampania } from "./DialogoQuitarDeCampania";
 import { FichaDelColportor } from "../ficha/FichaDelColportor";
+import { useFichaEnLaUrl } from "../ficha/ficha-en-la-url";
 import { FranjaPendientes, type Pendiente } from "./FranjaPendientes";
 import { ListaDeCiudades, RielDeCiudades } from "./ListaDeCiudades";
 import {
@@ -61,12 +62,16 @@ function conRegistrados(datos: DatosEquipoPorCiudad, registrados: Record<string,
 }
 
 /**
- * El filtro «Dados de baja» (decisión de Cristian, 30/11, «33F · 07»): solo quienes tienen la cuenta dada de baja, para abrir su ficha
- * de solo lectura. Su inscripción sigue viva (HU-AUTH-013): están en las tres tablas como cualquiera.
+ * El filtro «Dados de baja» (decisión de Cristian, 30/11, «33F · 07»): quienes tienen la cuenta dada de baja (su inscripción sigue viva,
+ * HU-AUTH-013: están en las tres tablas como cualquiera) y, en «Zonas», a quienes se quitó de la campaña (0224, #254), para abrir su
+ * ficha de solo lectura. Los quitados no tienen becas ni acompañamientos que mostrar: solo figuran en «Zonas».
  */
-function soloDeBaja(datos: DatosEquipoPorCiudad, activo: boolean): DatosEquipoPorCiudad {
+function soloDeBaja(datos: DatosEquipoPorCiudad, activo: boolean, conQuitados: boolean): DatosEquipoPorCiudad {
   if (!activo) return datos;
-  return { ...datos, colportores: datos.colportores.filter((c) => c.cuentaDadaDeBaja) };
+  return {
+    ...datos,
+    colportores: [...datos.colportores.filter((c) => c.cuentaDadaDeBaja), ...(conQuitados ? (datos.quitados ?? []) : [])],
+  };
 }
 
 /** Saca de los datos a los que se quitaron de la campaña desde esta pantalla (HU-CAM-005). */
@@ -79,6 +84,17 @@ const UNIDADES: { valor: UnidadDeAvance; etiqueta: string }[] = [
   { valor: "libros", etiqueta: "Libros" },
   { valor: "ces", etiqueta: "Compra a la CES" },
 ];
+
+/**
+ * Lo que dice el filtro «Dados de baja» cuando no hay nadie: en toda la campaña o, con una ciudad elegida, solo en ella. En «Zonas», si la
+ * fuente lee a los quitados, cuentan como dados de baja; en las otras tablas no figuran y el texto manda a «Zonas».
+ */
+function textoSinDadosDeBaja(ambito: string | null, vista: VistaEquipo, quitados: ColportorDeEquipo[] | undefined): string {
+  const donde = ambito === null ? "en esta campaña" : `en ${ambito}`;
+  if (quitados !== undefined && vista === "zonas") return `Nadie fue dado de baja ${donde}.`;
+  const aQuienesSeQuito = quitados !== undefined && quitados.length > 0 ? " A quienes se quitó de la campaña los ves en «Zonas»." : "";
+  return `Nadie dio de baja su cuenta ${donde}.${aQuienesSeQuito}`;
+}
 
 function pendientesDe(sinZona: string[], solicitudes: number, vista: VistaEquipo): Pendiente[] {
   const pendientes: Pendiente[] = [];
@@ -120,7 +136,15 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   const [registrados, setRegistrados] = useState<Record<string, AcompanamientoDeColportor[]>>({});
   const [dadosDeBaja, setDadosDeBaja] = useState(false);
   // La ficha abierta (vista 33 · F): a la derecha, en lugar de la tabla; la lista de ciudades, la pestaña y el filtro quedan como estaban.
-  const [ficha, setFicha] = useState<{ id: string; nombre: string } | null>(null);
+  // Tiene su propia dirección (`/equipo?ficha=<id>`): «Atrás» la cierra y recargar la deja abierta.
+  const quienEs = useCallback(
+    (id: string) => {
+      const c = [...datos.colportores, ...(datos.quitados ?? [])].find((x) => x.id === id);
+      return c && acciones.obtenerFicha ? { id: c.id, nombre: c.nombre } : null;
+    },
+    [datos.colportores, datos.quitados, acciones.obtenerFicha],
+  );
+  const { ficha, abrir: abrirLaFicha, cerrar: cerrarLaFicha } = useFichaEnLaUrl(quienEs);
   const [unidad, elegirUnidad] = useUnidadDeAvance();
   const becas = useBecas(datos.becas, acciones);
   const vistaDeBecas = useVistaDeBecas();
@@ -136,7 +160,10 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   // La fila ofrece «Quitar de la campaña» solo si la fuente lo sabe hacer (la de las RPC espera backend-supabase#273).
   const puedeQuitar = datos.sePuedeQuitar === true && acciones.quitarDeCampania !== undefined;
 
-  const actuales = useMemo(() => soloDeBaja(conRegistrados(sinQuitados(datos, quitar.quitados), registrados), dadosDeBaja), [datos, quitar.quitados, registrados, dadosDeBaja]);
+  const actuales = useMemo(
+    () => soloDeBaja(conRegistrados(sinQuitados(datos, quitar.quitados), registrados), dadosDeBaja, vista === "zonas"),
+    [datos, quitar.quitados, registrados, dadosDeBaja, vista],
+  );
   const resuelto = useMemo(() => resolverAmbito(actuales, ambito), [actuales, ambito]);
   const lista = useMemo(() => construirLista(actuales, resuelto), [actuales, resuelto]);
   const riel = useMemo(() => construirRiel(lista), [lista]);
@@ -151,15 +178,15 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
   });
 
   const obtenerFicha = acciones.obtenerFicha;
-  const abrirFicha = useMemo<AlAbrirFicha | undefined>(() => (obtenerFicha ? (c) => setFicha(c) : undefined), [obtenerFicha]);
+  const abrirFicha = useMemo<AlAbrirFicha | undefined>(() => (obtenerFicha ? abrirLaFicha : undefined), [obtenerFicha, abrirLaFicha]);
   const volverDeLaFicha = () => {
     if (ficha) focoPendiente.current = `ficha:${ficha.id}`;
-    setFicha(null);
+    cerrarLaFicha();
   };
 
   // Elegir una ciudad con la ficha abierta vuelve a la tabla de esa elección.
   const elegir = (destino: Ambito) => {
-    setFicha(null);
+    cerrarLaFicha();
     if (mismoAmbito(ambito, destino)) return;
     setAmbito(destino);
     setRegistrandoId(null);
@@ -334,7 +361,7 @@ export function EquipoVista({ datos, acciones }: { datos: DatosEquipoPorCiudad; 
           {total === 0 ? (
             <p role="status" className="px-[18px] py-6 text-center text-chico text-tinta-suave">
               {dadosDeBaja
-                ? "Nadie dio de baja su cuenta en esta campaña."
+                ? textoSinDadosDeBaja(resuelto.ambito.tipo === "todas" ? null : resuelto.titulo, vista, datos.quitados)
                 : resuelto.ambito.tipo === "todas"
                 ? "Todavía no hay colportores en esta campaña. Añadilos con «+ Añadir colportor»."
                 : `Todavía no hay colportores en ${resuelto.titulo}. Cuando asignes alguno a una de sus zonas, aparece acá.`}

@@ -62,6 +62,14 @@ export const BAJAS_SIMULADAS: Record<string, BajaDeCuenta> = {
   "Nicolás Viera": { origen: "ADMIN", en: "2026-10-09" },
 };
 
+/**
+ * Alguien a quien se quitó de la campaña (HU-CAM-005): sale en el filtro «Dados de baja» con su ficha de solo lectura («del 01/09 al
+ * 13/10», 33F·07 del canvas). No suma a las cifras ni a los totales del canvas: no está entre los inscriptos.
+ */
+export const QUITADOS_SIMULADOS: Record<string, { id: string; ciudadId: string; zona: string; alta: string; baja: string }> = {
+  "Agustín Barreto": { id: "quitado-agustin-barreto", ciudadId: "riv", zona: "Lagunón", alta: "2026-09-01", baja: "2026-10-13" },
+};
+
 export const ZONAS: Record<string, string[]> = {
   riv: ["Centro", "Cerro del Marco", "Villa Sara", "Mandubí", "Rivera Chico", "Pueblo Nuevo", "Lagunón", "Bisso", "Santa Isabel", "La Pedrera"],
   art: ["Centro", "Cerro Ejido", "Pintadito", "Zorrilla", "Cuaró", "Ayuí", "Las Láminas", "Rampla"],
@@ -272,6 +280,17 @@ export function crearEquipoSimulado(): Pick<
         hoy: HOY_SIMULADO,
         ciudades: CIUDADES,
         colportores: base.filter((c) => !quitados.has(c.id)).map((c) => ({ ...c, acompanamientos: acompanamientosDe(c.id) })),
+        quitados: Object.entries(QUITADOS_SIMULADOS).map(([nombre, q]) => ({
+          id: q.id,
+          nombre,
+          ciudadId: q.ciudadId,
+          zonaActual: null,
+          zonasAnteriores: [{ nombre: q.zona, desde: q.alta, hasta: q.baja, eliminada: false, inicial: false }],
+          casasRegistradas: 0,
+          acompanamientos: [],
+          contadoDesde: q.alta,
+          quitadoDeLaCampania: { alta: q.alta, baja: q.baja },
+        })),
         // Sin flujo de «pedir entrar» (HU-CAM-009, después del 20/11): la franja «SOLICITUD» no aparece.
         solicitudesPendientes: 0,
         becas: becas.datos(),

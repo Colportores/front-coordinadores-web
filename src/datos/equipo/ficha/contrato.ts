@@ -121,6 +121,17 @@ export interface FichaDelColportor {
   ultimoPushAt: string | null;
   /** La cuenta se dio de baja: la ficha es de solo lectura y lo dice (decisión de Cristian, 30/11, «33F · 07»). */
   cuentaDadaDeBaja: BajaDeCuenta | null;
+  /**
+   * Se la quitó de la campaña (`quitar_de_campania`; `inscripciones_dadas_de_baja_de_la_campania()`, 0224, backend-supabase#355): la ficha es de
+   * solo lectura y dice «del 01/09 al 13/10». `alta` es el comienzo de su última etapa en la campaña y `baja` el día en que se la quitó
+   * (`AAAA-MM-DD`). `null` o ausente: sigue en la campaña.
+   */
+  quitadoDeLaCampania?: { alta: string; baja: string } | null;
+  /**
+   * Solo si se la quitó de la campaña: la última zona que tuvo. `eliminada`: la zona se dio de baja después y ya no hay mapa que dibujar.
+   * `null` si nunca tuvo zona.
+   */
+  ultimaZona?: { nombre: string; eliminada: boolean } | null;
   /** Todavía no tiene jornadas: no hay qué mostrar más que invitar a asignarle zona o a esperar. */
   sinJornadas: boolean;
   /** `null` sin zona (no hay mapa). */

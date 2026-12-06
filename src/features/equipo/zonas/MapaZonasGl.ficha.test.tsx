@@ -28,7 +28,8 @@ const casa = (sobre: Partial<CasaDeCiudad> = {}): CasaDeCiudad => ({
   tipo: "CASA",
   estado: "VENTA_COMPLETA",
   zonaIds: [ZONAS[0].id],
-  ultimoCambio: "2026-10-19T15:20:00.000Z",
+  ultimoCambio: "2026-10-18T10:00:00.000Z",
+  ultimaVisita: "2026-10-19T15:20:00.000Z",
   direccion: "Grecia 3307",
   registradaPor: "Lucía Fernández",
   ...sobre,
@@ -62,11 +63,18 @@ describe("la tarjeta de la casa en la ficha del colportor", () => {
   });
 
   it("sin dirección lo dice, y sin fecha no escribe la línea de la última visita", () => {
-    const tarjeta = montar(casa({ direccion: null, ultimoCambio: null, estado: "SIN_VISITA" }), "ficha");
+    const tarjeta = montar(casa({ direccion: null, ultimoCambio: null, ultimaVisita: null, estado: "SIN_VISITA" }), "ficha");
 
     expect(tarjeta).toHaveTextContent("Sin dirección registrada");
     expect(tarjeta).toHaveTextContent("Sin visita · casa");
     expect(tarjeta).not.toHaveTextContent(/Última visita/);
+  });
+
+  it("con un último cambio de estado pero sin una última visita (una base anterior a la 0224) no se inventa la fecha", () => {
+    const tarjeta = montar(casa({ ultimaVisita: null }), "ficha");
+
+    expect(tarjeta).not.toHaveTextContent(/Última visita/);
+    expect(tarjeta).not.toHaveTextContent(/18\/10/);
   });
 
   it("la tarjeta de la vista 24 no cambia", () => {

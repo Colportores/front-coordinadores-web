@@ -19,6 +19,7 @@ import type {
   PeriodoDeFicha,
   ResultadoFicha,
 } from "@/datos/equipo/ficha/contrato";
+import { diaYMes } from "@/lib/dias";
 import { hrefAsignarZona } from "@/features/equipo/zonas/preseleccion";
 import { ultimosDatosTexto } from "@/features/inicio/modelo";
 import { textoDeBaja } from "@/lib/baja-de-cuenta";
@@ -29,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { MapaDeLaFicha } from "./MapaDeLaFicha";
 import {
   chipsDe,
+  finDeLaFicha,
   kpisDe,
   notaDelPeriodo,
   primerNombre,
@@ -282,6 +284,14 @@ export function momentoDeLaFicha(
     : `el ${dia} a las ${hora}`;
 }
 
+/** Lo que dice el lugar del mapa cuando no hay zona que dibujar. */
+function textoSinMapa(ficha: Ficha): string {
+  if (!ficha.quitadoDeLaCampania) return "Todavía no tiene zona asignada.";
+  if (ficha.ultimaZona?.eliminada)
+    return `Su última zona, ${ficha.ultimaZona.nombre}, se dio de baja: ya no hay mapa que mostrar.`;
+  return "No llegó a tener zona asignada.";
+}
+
 function CuerpoDeLaFicha({
   ficha,
   origen,
@@ -292,11 +302,14 @@ function CuerpoDeLaFicha({
   sinConexion: boolean;
 }) {
   const baja = ficha.cuentaDadaDeBaja;
+  const quitado = ficha.quitadoDeLaCampania ?? null;
+  const deBaja = baja !== null || quitado !== null;
+  const fin = finDeLaFicha(ficha);
   // Equipo abre en «Esta semana»; Inicio, en «Campaña» (decisión de Cristian, 30/11, «33F · 02»). La ficha de quien se dio de baja
   // abre en «Campaña»: lo que importa es lo que dejó.
   const [elegido, elegir] = useState<PeriodoDeFicha | null>(null);
   const periodo: PeriodoDeFicha =
-    elegido ?? (origen === "inicio" || baja ? "campania" : "semana");
+    elegido ?? (origen === "inicio" || deBaja ? "campania" : "semana");
   const datos = periodo === "campania" ? ficha.campania : ficha.semana;
   const kpis = kpisDe(periodo, datos, ficha.enLaCampaniaDesde);
   const nota = notaDelPeriodo(
@@ -304,17 +317,20 @@ function CuerpoDeLaFicha({
     datos,
     ficha.nombreDeLaCampania,
     ficha.enLaCampaniaDesde,
-    baja?.en ?? null,
+    fin,
+    quitado !== null,
   );
   const mapa = ficha.mapa;
 
   return (
     <>
-      {baja && (
+      {deBaja && (
         <Aviso tono="info" simbolo="i" rol="status">
-          {textoDeBaja(ficha.nombre, baja)}. La ficha es de solo lectura: sus
-          casas, visitas, ventas y cobros se conservan y siguen contando en
-          Reportes y en Cuentas.
+          {quitado &&
+            `Se quitó a ${ficha.nombre} de la campaña el ${diaYMes(quitado.baja)}. `}
+          {baja && `${textoDeBaja(ficha.nombre, baja)}. `}
+          La ficha es de solo lectura: sus casas, visitas, ventas y cobros se
+          conservan y siguen contando en Reportes y en Cuentas.
         </Aviso>
       )}
       {sinConexion && (
@@ -381,15 +397,16 @@ function CuerpoDeLaFicha({
         <MapaDeLaFicha
           key={`${mapa?.zona.id ?? "sin-zona"}`}
           mapa={mapa}
+          textoSinMapa={textoSinMapa(ficha)}
           titulo={
             mapa
-              ? baja
+              ? deBaja
                 ? `SU ÚLTIMA ZONA · ${mapa.zona.nombre.toUpperCase()}`
                 : `SU ZONA · ${mapa.zona.nombre.toUpperCase()}`
               : "SU ZONA"
           }
           subtitulo={
-            baja
+            deBaja
               ? "cómo quedó cada casa al darse de baja"
               : "estado de cada casa en la campaña"
           }
@@ -397,7 +414,7 @@ function CuerpoDeLaFicha({
         <TablaDeActividad
           periodo={periodo}
           filas={datos.filas}
-          diaDeBaja={baja?.en ?? null}
+          diaDeBaja={fin}
         />
       </div>
     </>
@@ -548,14 +565,20 @@ export function FichaDelColportor({
         <Hero
           simbolo="◎"
           tono="marca"
-          titulo={`${primero} todavía no tiene jornadas`}
+          titulo={
+            ficha.quitadoDeLaCampania
+              ? `${primero} no llegó a tener jornadas`
+              : `${primero} todavía no tiene jornadas`
+          }
           texto={
-            sinZona
+            ficha.quitadoDeLaCampania
+              ? `Se quitó a ${nombre} de la campaña el ${diaYMes(ficha.quitadoDeLaCampania.baja)} antes de su primera jornada. La ficha es de solo lectura y no tiene mapa, casas, visitas, ventas ni cobranza que mostrar.`
+              : sinZona
               ? `Cuando inicie su primera jornada vas a ver acá su mapa, sus casas, visitas, ventas y cobranza. Para que pueda salir a trabajar, primero asignale una zona.`
               : `Cuando inicie su primera jornada vas a ver acá su mapa, sus casas, visitas, ventas y cobranza.`
           }
           accion={
-            sinZona && !ficha.cuentaDadaDeBaja ? (
+            sinZona && !ficha.cuentaDadaDeBaja && !ficha.quitadoDeLaCampania ? (
               pestanaVisible("ciudades") ? (
                 <Link
                   href={hrefAsignarZona(ficha.id)}

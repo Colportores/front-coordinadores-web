@@ -42,6 +42,8 @@ function clienteCon(zonas: unknown[]) {
     historial_de_acompaniamientos: [],
     acompaniamientos_por_colportor: [],
     colportores_de_campania: [],
+    // Sin la 0224 publicada (los quitados de la campaña): el filtro «Dados de baja» queda con las cuentas dadas de baja, como antes.
+    inscripciones_dadas_de_baja_de_la_campania: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
     carreras_de_beca: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
     becas_de_campania: new ErrorSupabase("Could not find the function", 404, "PGRST202"),
   };

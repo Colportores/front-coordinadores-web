@@ -145,12 +145,18 @@ export function notaDelPeriodo(
   campania: string,
   desde: string | null,
   hasta: string | null,
+  /** Se la quitó de la campaña: «Esta semana» es lo último que hizo, no una semana en curso. */
+  quitado = false,
 ): string {
   if (periodo === "campania") {
     return `${campania} · ${desde ? `del ${diaYMes(desde)}` : "desde el inicio"} ${hasta ? `al ${diaYMes(hasta)}` : "a hoy"}`;
   }
   const s = p.semana;
   if (!s) return "";
+  if (quitado) {
+    const ultimoDia = hasta !== null && hasta < s.hasta ? hasta : s.hasta;
+    return `Su última semana en la campaña: S${s.numero} (${diaYMes(s.desde)} a ${diaYMes(ultimoDia)})`;
+  }
   if (s.enCurso)
     return `S${s.numero} en curso: todavía no cerró ninguna semana, las cifras son parciales (${diaYMes(s.desde)} a ${diaYMes(s.hasta)})`;
   return `S${s.actual} en curso: las cifras son de la última semana completa, S${s.numero} (${diaYMes(s.desde)} a ${diaYMes(s.hasta)})`;
@@ -243,6 +249,14 @@ export function chipsDe(
   ahoraTexto: (iso: string) => string,
 ): ChipDeFicha[] {
   const baja = ficha.cuentaDadaDeBaja;
+  // A quien se quitó de la campaña (33F·07, «Dado de baja el 13/10») le gana la fecha en que se la quitó.
+  if (ficha.quitadoDeLaCampania)
+    return [
+      {
+        texto: `Dado de baja el ${diaYMes(ficha.quitadoDeLaCampania.baja)}`,
+        tono: "baja",
+      },
+    ];
   if (baja)
     return [{ texto: `Dado de baja el ${diaYMes(baja.en)}`, tono: "baja" }];
   const estado: Record<EstadoJornada, ChipDeFicha> = {
@@ -268,13 +282,18 @@ export function chipsDe(
   ];
 }
 
+/** El día en que termina lo que se ve de la ficha: cuando se la quitó de la campaña o se dio de baja su cuenta; `null` si sigue activa. */
+export function finDeLaFicha(ficha: FichaDelColportor): string | null {
+  return ficha.quitadoDeLaCampania?.baja ?? ficha.cuentaDadaDeBaja?.en ?? null;
+}
+
 /** «Rivera · Departamento Rivera · Primavera 2026 · en la campaña desde el 01/09» (con la cuenta dada de baja, «del 01/09 al 13/10»). */
 export function subtituloDe(ficha: FichaDelColportor): string {
-  const baja = ficha.cuentaDadaDeBaja;
+  const fin = finDeLaFicha(ficha);
   const desde = ficha.enLaCampaniaDesde;
   const cuando = desde
-    ? baja
-      ? `del ${diaYMes(desde)} al ${diaYMes(baja.en)}`
+    ? fin
+      ? `del ${diaYMes(desde)} al ${diaYMes(fin)}`
       : `en la campaña desde el ${diaYMes(desde)}`
     : null;
   return [
