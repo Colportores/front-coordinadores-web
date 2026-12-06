@@ -201,11 +201,11 @@ describe("QA #83 · hallazgos", () => {
     expect(focoUsable()).toBe(true);
   });
 
-  it.skip("QA #83: la tabla no tiene alto mínimo y, con las tarjetas, «+ Sumar un gráfico» y las notas, queda de 39 a 71 px en 1366×768 y 1280×800 (solo el encabezado, ninguna fila; en develop eran 289 y 321 px)", () => {
+  it("la tabla tiene un alto mínimo propio (el encabezado y cinco filas): con las tarjetas y las notas arriba, el panel se desplaza y la tabla no queda sin filas (1366×768: 39 px; en develop eran 289)", () => {
     vista();
-    // jsdom no mide: se mira que el cuerpo con scroll de la tabla se proteja con un alto mínimo propio (en el navegador: 1366×768 → 39 px).
-    const cuerpo = tabla().closest("div.overflow-auto");
-    expect(cuerpo?.className ?? "").toMatch(/(^|\s)min-h-\[?[1-9]/);
+    // jsdom no mide: se mira que el contenedor de la tabla se proteja con un alto mínimo propio.
+    const contenedor = tabla().closest("div.overflow-hidden");
+    expect(contenedor?.className ?? "").toMatch(/(^|\s)min-h-\[250px\]/);
   });
 
   it("con el «% por cobrar» oculto (V2) el último gráfico visible no se quita, aunque la lista guarde un cuarto oculto", async () => {

@@ -68,6 +68,7 @@ export function EditorDeGrafico({
   porCobrar,
   sePuedeQuitar,
   alCambiar,
+  alSumar,
   alQuitar,
   alCerrar,
 }: {
@@ -76,6 +77,8 @@ export function EditorDeGrafico({
   /** El último gráfico no se quita: la base toma una lista vacía por «los gráficos de todos». */
   sePuedeQuitar: boolean;
   alCambiar: (cambio: Partial<GraficoElegido>) => void;
+  /** Suma otro gráfico: solo cuando «+ Sumar un gráfico» no cabe en la fila de los gráficos. */
+  alSumar?: () => void;
   alQuitar: () => void;
   alCerrar: () => void;
 }) {
@@ -134,6 +137,15 @@ export function EditorDeGrafico({
         valor={grafico.periodo}
         alElegir={(periodo) => alCambiar({ periodo })}
       />
+      {alSumar && (
+        <button
+          type="button"
+          onClick={alSumar}
+          className="w-fit text-chico font-semibold text-marca-media underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
+        >
+          + Sumar un gráfico
+        </button>
+      )}
       <div className="flex items-center justify-between pt-0.5">
         <button
           type="button"

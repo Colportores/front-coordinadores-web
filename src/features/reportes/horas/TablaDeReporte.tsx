@@ -38,20 +38,30 @@ export type FilaDeTabla =
       celdas: CeldaDeTabla[];
     };
 
-/** Ancho mínimo de cada columna de cifras y de la primera, en píxeles: la tabla se desplaza hacia el costado antes de apretarlas. */
-const ANCHO_DE_CIFRA = 160;
-const ANCHO_MINIMO_PRIMERA_COLUMNA = 240;
 /**
- * La primera columna (colportor o período) se queda con esta parte del ancho y las cifras se reparten el resto por igual (#188):
- * antes ella tomaba todo lo que sobraba y las cifras quedaban corridas a la derecha.
+ * Ancho mínimo de cada columna de cifras y de la primera, en píxeles (la tendencia va debajo de la cifra, como dibuja el diseño 32 · K
+ * · 01, así que cada columna es angosta): las columnas se reparten el ancho de la tabla y, si no entran, la tabla se desplaza hacia el
+ * costado con la columna del colportor o del período fija.
  */
-const PARTE_DE_LA_PRIMERA_COLUMNA = "24%";
+const ANCHO_DE_CIFRA = 116;
+const ANCHO_MINIMO_PRIMERA_COLUMNA = 200;
+/**
+ * La primera columna (colportor o período) se queda con una parte del ancho y las cifras se reparten el resto por igual (#188):
+ * antes ella tomaba todo lo que sobraba y las cifras quedaban corridas a la derecha. Nunca menos que su mínimo con la tabla en su
+ * ancho mínimo, aunque haya pocas columnas.
+ */
+function parteDeLaPrimeraColumna(columnas: number): string {
+  const minimo = ANCHO_MINIMO_PRIMERA_COLUMNA + ANCHO_DE_CIFRA * columnas;
+  return `${Math.max(16, Math.ceil((ANCHO_MINIMO_PRIMERA_COLUMNA / minimo) * 100))}%`;
+}
+/** Alto mínimo del cuerpo de la tabla: el encabezado y cinco filas. Con las tarjetas arriba, el panel desplaza antes de comerle lugar. */
+const ALTO_MINIMO_DE_LA_TABLA = "min-h-[250px]";
+/** La columna del colportor o del período queda fija al desplazar hacia el costado. */
+const PRIMERA_COLUMNA_FIJA = "sticky left-0";
 /** Las cifras con las que la flecha va en verde (alza) o rojo (baja); las demás columnas la dejan sin color. */
 const COLUMNAS_CON_COLOR: ReadonlySet<ColumnaDeReporte> = new Set(["horas", "visitas", "casas", "presentaciones", "ventas", "bonificables", "monto"]);
-/** Lo que ocupa la tendencia al lado de la cifra: el encabezado reserva el mismo lugar para quedar justo sobre el número. */
-const CLASE_DE_TENDENCIA = "min-w-[46px]";
-/** El mismo lugar en el encabezado, pero cediendo ancho (hasta 0) antes de que la palabra del encabezado se corte (#207). */
-const CLASE_DE_LUGAR_EN_ENCABEZADO = "w-[46px] min-w-0 shrink-[100]";
+/** El lugar de la tendencia, debajo de la cifra: reserva su línea aunque no haya tendencia, así las filas no cambian de alto. */
+const CLASE_DE_TENDENCIA = "min-h-3.5 text-right font-mono text-[10.5px] text-tinta-2";
 
 /**
  * La tabla del reporte: una fila por colportor (agrupados por ciudad si el ámbito tiene varias) o, con un colportor
@@ -78,7 +88,7 @@ export function TablaDeReporte({
   mensajeVacio: string;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-tarjeta border border-borde bg-superficie">
+    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-tarjeta border border-borde bg-superficie", ALTO_MINIMO_DE_LA_TABLA)}>
       {/* Con el desplazamiento horizontal el área tiene que poder alcanzarse con el teclado y decir qué es. */}
       <div
         tabIndex={0} // NOSONAR S6845: región con desplazamiento; sin tabIndex el teclado no la alcanza (WCAG 2.1.1)
@@ -92,27 +102,20 @@ export function TablaDeReporte({
           style={{ minWidth: ANCHO_MINIMO_PRIMERA_COLUMNA + ANCHO_DE_CIFRA * columnas.length }}
         >
           <colgroup>
-            <col style={{ width: PARTE_DE_LA_PRIMERA_COLUMNA }} />
+            <col style={{ width: parteDeLaPrimeraColumna(columnas.length) }} />
             {columnas.map((columna) => (
               <col key={columna.clave} />
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-superficie-suave">
             <tr className="border-b border-borde text-etiqueta font-semibold tracking-[0.06em] text-tinta-2">
-              <th scope="col" className="px-[18px] py-[9px] text-left font-semibold">
+              <th scope="col" className={cn(PRIMERA_COLUMNA_FIJA, "z-20 bg-superficie-suave px-[18px] py-[9px] text-left font-semibold")}>
                 {primeraColumna}
               </th>
               {columnas.map((columna) => (
-                <th key={columna.clave} scope="col" className="border-l border-borde-suave px-3 py-[9px] text-right font-semibold">
-                  {/*
-                    Misma estructura que la celda (cifra + lugar de la tendencia): el encabezado queda justo sobre el número.
-                    Si la palabra no entra, el que cede es el lugar de la tendencia (que en el encabezado está vacío), nunca
-                    la palabra: un encabezado no se corta a mitad de palabra (#207); los de varias palabras se parten en el espacio.
-                  */}
-                  <span className="flex items-baseline justify-end gap-2">
-                    <span>{columna.encabezado}</span>
-                    <span aria-hidden="true" className={CLASE_DE_LUGAR_EN_ENCABEZADO} />
-                  </span>
+                <th key={columna.clave} scope="col" className="border-l border-borde-suave px-1.5 py-[9px] text-right font-semibold">
+                  {/* Un encabezado no se corta a mitad de palabra (#207): la columna tiene ancho para la más larga; los de varias palabras se parten en el espacio. */}
+                  <span>{columna.encabezado}</span>
                 </th>
               ))}
             </tr>
@@ -127,7 +130,7 @@ export function TablaDeReporte({
             )}
             {promedio && (
               <tr data-fila="promedio" className="border-b-2 border-grafico-neutro bg-superficie-suave text-cuerpo">
-                <th scope="row" className="min-w-0 px-[18px] py-1.5 text-left font-normal">
+                <th scope="row" className={cn(PRIMERA_COLUMNA_FIJA, "z-10 min-w-0 bg-superficie-suave px-[18px] py-1.5 text-left font-normal")}>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-semibold text-tinta">
                       <span className="mr-2 text-etiqueta tracking-etiqueta text-marca-media">PROMEDIO</span>
@@ -137,10 +140,10 @@ export function TablaDeReporte({
                   </span>
                 </th>
                 {promedio.celdas.map((celda) => (
-                  <td key={celda.clave} className="border-l border-borde-suave px-3 py-1.5">
-                    <span className="flex items-baseline justify-end gap-2 whitespace-nowrap">
+                  <td key={celda.clave} className="border-l border-borde-suave px-1.5 py-1.5">
+                    <span className="flex flex-col items-end whitespace-nowrap">
                       <span className="font-mono font-semibold text-tinta">{celda.valor}</span>
-                      <span className={CLASE_DE_TENDENCIA} />
+                      <span aria-hidden="true" className={CLASE_DE_TENDENCIA} />
                     </span>
                   </td>
                 ))}
@@ -159,7 +162,7 @@ export function TablaDeReporte({
                   key={fila.clave}
                   className={cn("min-h-10 border-b border-borde-suave text-cuerpo hover:bg-marca-clara/40", fila.enCurso && "bg-marca-clara/40")}
                 >
-                  <th scope="row" className="min-w-0 px-[18px] py-1.5 text-left font-normal">
+                  <th scope="row" className={cn(PRIMERA_COLUMNA_FIJA, "z-10 min-w-0 bg-superficie px-[18px] py-1.5 text-left font-normal")}>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate font-semibold text-tinta" title={fila.nombre}>
                         {fila.nombre}
@@ -169,13 +172,13 @@ export function TablaDeReporte({
                     </span>
                   </th>
                   {fila.celdas.map((celda) => (
-                    <td key={celda.clave} className="border-l border-borde-suave px-3 py-1.5">
-                      <span className="flex items-baseline justify-end gap-2 whitespace-nowrap">
+                    <td key={celda.clave} className="border-l border-borde-suave px-1.5 py-1.5">
+                      <span className="flex flex-col items-end whitespace-nowrap">
                         <span className={cn("font-mono", celda.sinDatos ? "text-tinta-suave" : "text-tinta")}>
                           {celda.valor}
                           {celda.sinDatos && <span className="sr-only"> sin datos</span>}
                         </span>
-                        <span className={cn(CLASE_DE_TENDENCIA, "text-right font-mono text-[10.5px] text-tinta-2")}>
+                        <span className={CLASE_DE_TENDENCIA}>
                           <TendenciaDeCifra tendencia={celda.tendencia} conColor={COLUMNAS_CON_COLOR.has(celda.clave)} />
                         </span>
                       </span>

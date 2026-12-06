@@ -120,6 +120,14 @@ export function ReporteHoras({
   const raiz = useRef<HTMLDivElement>(null);
   // Al apagar el botón que tenía el foco (volver a la ciudad, contraer la lista) el foco se devuelve a su par.
   const focoPendiente = useRef<string | null>(null);
+  // «+ Sumar un gráfico» es una tarjeta más en la fila de los gráficos cuando entra (hasta cuatro); si no entra, está en el «⋯» de cada
+  // gráfico: no le saca lugar a la tabla, que es lo central de Reportes.
+  const sumarUnGrafico = () => {
+    const nuevo = sumarGrafico(vista.preferencias, mostrarPorCobrar);
+    if (!nuevo) return;
+    cambiarVista(nuevo.preferencias);
+    setEditor({ tipo: "grafico", indice: nuevo.indice });
+  };
   const cerrarEditor = (foco: string | null) => {
     focoPendiente.current = foco;
     setEditor(null);
@@ -151,6 +159,7 @@ export function ReporteHoras({
           }),
     [datos, ambito, granularidad, rango, mostrarPorCobrar, elegidosVigentes, columnas, graficos, promedioDelGrupo],
   );
+  const sumarEnLaFila = !esRango && sePuedeSumar(vista.preferencias) && reporte.tarjetas.length < 4;
   const lista = useMemo(() => construirLista(datos, base, textoSinDatosDesde), [datos, base]);
   const riel = useMemo(() => construirRiel(datos, base), [datos, base]);
   const { desde, hasta } = rango;
@@ -373,7 +382,7 @@ export function ReporteHoras({
                 gridTemplateColumns:
                   reporte.tarjetas.length > 3
                     ? "repeat(auto-fit, minmax(176px, 1fr))"
-                    : `repeat(${reporte.tarjetas.length}, minmax(0, 1fr))`,
+                    : `repeat(${reporte.tarjetas.length + (sumarEnLaFila ? 1 : 0)}, minmax(0, 1fr))`,
               }}
             >
               {reporte.tarjetas.map(({ clave, indice, ...tarjeta }) => {
@@ -423,9 +432,10 @@ export function ReporteHoras({
                         porCobrar={mostrarPorCobrar}
                         sePuedeQuitar={sePuedeQuitar(vista.preferencias, mostrarPorCobrar)}
                         alCambiar={(cambio) => cambiarVista(cambiarGrafico(vista.preferencias, indice, cambio))}
+                        alSumar={!sumarEnLaFila && !esRango && sePuedeSumar(vista.preferencias) ? sumarUnGrafico : undefined}
                         alQuitar={() => {
                           cambiarVista(quitarGrafico(vista.preferencias, indice, mostrarPorCobrar));
-                          cerrarEditor("sumar-grafico");
+                          cerrarEditor(reporte.tarjetas.length - 1 < 4 ? "sumar-grafico" : "editar-columnas");
                         }}
                         alCerrar={() => cerrarEditor(`grafico:${indice}`)}
                       />
@@ -433,17 +443,12 @@ export function ReporteHoras({
                   </div>
                 );
               })}
-              {!esRango && sePuedeSumar(vista.preferencias) && (
+              {sumarEnLaFila && (
                 <button
                   type="button"
                   data-foco="sumar-grafico"
-                  onClick={() => {
-                    const nuevo = sumarGrafico(vista.preferencias, mostrarPorCobrar);
-                    if (!nuevo) return;
-                    cambiarVista(nuevo.preferencias);
-                    setEditor({ tipo: "grafico", indice: nuevo.indice });
-                  }}
-                  className="grid min-h-[120px] place-items-center rounded-tarjeta border-[1.5px] border-dashed border-grafico-neutro text-cuerpo font-semibold text-marca-media focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
+                  onClick={sumarUnGrafico}
+                  className="grid place-items-center rounded-tarjeta border-[1.5px] border-dashed border-grafico-neutro text-cuerpo font-semibold text-marca-media focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
                 >
                   + Sumar un gráfico
                 </button>

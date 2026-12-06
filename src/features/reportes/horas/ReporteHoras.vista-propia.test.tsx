@@ -309,6 +309,36 @@ describe("K · 07 · «⋯» edita un gráfico", () => {
     expect(guardar.mock.calls.at(-1)![0].graficos.map((g) => g.cifra)).toEqual(["horas", "porCobrar"]);
   });
 
+  it("«+ Sumar un gráfico» es una tarjeta más en la misma fila de los gráficos (no una fila propia que le saca lugar a la tabla)", () => {
+    vista();
+    const sumar = screen.getByRole("button", { name: "+ Sumar un gráfico" });
+    const grilla = sumar.parentElement!;
+    expect(within(grilla).getByRole("region", { name: "HORAS" })).toBeInTheDocument();
+    expect(grilla.style.gridTemplateColumns).toBe("repeat(4, minmax(0, 1fr))");
+    expect(sumar.className).not.toMatch(/min-h-\[120px\]/);
+  });
+
+  it("con cuatro gráficos «+ Sumar un gráfico» ya no entra en la fila: se suma desde el «⋯» de cualquiera", async () => {
+    const user = userEvent.setup();
+    const guardar = mock();
+    vista(
+      {
+        columnas: [],
+        graficos: ["horas", "visitas", "casas", "ventas"].map((cifra) => ({ cifra: cifra as "horas", tipo: "barras" as const, periodo: "toda_la_campania" as const })),
+      },
+      guardar,
+    );
+    expect(tarjetas()).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "+ Sumar un gráfico" })).not.toBeInTheDocument();
+
+    await user.click(botonDelGrafico("HORAS"));
+    await user.click(within(screen.getByRole("dialog", { name: "Editar gráfico" })).getByRole("button", { name: "+ Sumar un gráfico" }));
+
+    expect(tarjetas()).toHaveLength(5);
+    await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog", { name: "Editar gráfico" })).toBeInTheDocument();
+  });
+
   it("«+ Sumar un gráfico» suma uno con una cifra que todavía no tiene y abre su editor", async () => {
     const user = userEvent.setup();
     const guardar = mock();
