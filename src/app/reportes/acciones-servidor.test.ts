@@ -5,12 +5,14 @@ import { informeNoDisponible, type PedidoDeInforme } from "@/datos/reportes/info
 const PEDIDO: PedidoDeInforme = { ambito: { tipo: "departamento", departamento: "Rivera" }, granularidad: "mes" };
 const CAMPANIA = "6f0c2a52-6a0e-4f53-9a43-5a2e6f3c9a11";
 
-const { pedirInformePdf, crearSupabaseDeServidor, leerCampaniaElegida } = vi.hoisted(() => ({
+const { pedirInformePdf, crearSupabaseDeServidor, leerCampaniaElegida, guardarPreferencias } = vi.hoisted(() => ({
+  guardarPreferencias: vi.fn(),
   pedirInformePdf: vi.fn(),
   crearSupabaseDeServidor: vi.fn(),
   leerCampaniaElegida: vi.fn(),
 }));
 vi.mock("@/datos/reportes/informe-edge", () => ({ pedirInformePdf }));
+vi.mock("@/datos/reportes", () => ({ fuenteReportes: { guardarPreferencias } }));
 vi.mock("@/auth/supabase-servidor", () => ({ crearSupabaseDeServidor }));
 vi.mock("@/datos/shell/campania-elegida-servidor", () => ({ leerCampaniaElegida }));
 
@@ -55,5 +57,41 @@ describe("server actions de Reportes (issue #84)", () => {
     expect(await (await accion()).descargarInforme(PEDIDO)).toEqual(await informeNoDisponible(PEDIDO));
     expect(crearSupabaseDeServidor).not.toHaveBeenCalled();
     expect(pedirInformePdf).not.toHaveBeenCalled();
+  });
+});
+
+describe("server action para guardar cómo ve Reportes un coordinador (vista 32 · K · 08)", () => {
+  const ELEGIDAS = { columnas: ["visitas", "horas"], graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }] } as const;
+
+  it("le pasa a la fuente las dos listas y devuelve lo que ella conteste", async () => {
+    guardarPreferencias.mockResolvedValue({ ok: true, preferencias: ELEGIDAS });
+
+    const resultado = await (await accion()).guardarPreferencias({ columnas: [...ELEGIDAS.columnas], graficos: [...ELEGIDAS.graficos] });
+
+    expect(resultado).toEqual({ ok: true, preferencias: ELEGIDAS });
+    expect(guardarPreferencias).toHaveBeenCalledWith({ columnas: ["visitas", "horas"], graficos: [{ cifra: "ventas", tipo: "linea", periodo: "ultimas_8" }] });
+  });
+
+  it("lo que llega del navegador no se toma por válido: una elección inventada no llega a la fuente", async () => {
+    for (const hostil of [
+      { columnas: ["horas", "horas"], graficos: [] },
+      { columnas: ["no-existe"], graficos: [] },
+      { columnas: [], graficos: [{ cifra: "ventas", tipo: "torta", periodo: "ultimas_8" }] },
+      { columnas: [], graficos: Array.from({ length: 21 }, () => ({ cifra: "horas", tipo: "barras", periodo: "ultimas_8" })) },
+      null,
+      { columnas: "horas" },
+    ]) {
+      const resultado = await (await accion()).guardarPreferencias(hostil as never);
+      expect(resultado).toMatchObject({ ok: false, causa: "rechazado" });
+    }
+    expect(guardarPreferencias).not.toHaveBeenCalled();
+  });
+
+  it("solo pasan las dos listas: ninguna otra clave del pedido llega a la fuente", async () => {
+    guardarPreferencias.mockResolvedValue({ ok: true, preferencias: { columnas: [], graficos: [] } });
+
+    await (await accion()).guardarPreferencias({ columnas: [], graficos: [], usuario: "otro" } as never);
+
+    expect(guardarPreferencias).toHaveBeenCalledWith({ columnas: [], graficos: [] });
   });
 });

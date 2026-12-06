@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DatosHoras } from "@/datos/reportes/contrato";
 
-import { colportor, datosDePrueba, horasConstantes } from "./datos-de-prueba";
+import { colportor, datosDePrueba, horasConstantes, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 /**
@@ -64,7 +64,7 @@ function conSinZona(extra: Partial<DatosHoras["ciudades"][number]>[] = []): Dato
 describe("QA #60 · colportor inscripto sin ninguna jornada cerrada", () => {
   it("figura en su ciudad con guion y suma al conteo; su ficha no inventa cifras ni tendencias", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={conInscriptoSinHoras()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={conInscriptoSinHoras()} />);
 
     // «Rivera» pasa de 2 a 3 colportores y «Todas» de 4 a 5, como en Equipo e Inicio.
     expect(within(lista()).getByRole("button", { name: /^Rivera/ })).toHaveTextContent("3 colportores");
@@ -94,7 +94,7 @@ describe("QA #60 · colportor inscripto sin ninguna jornada cerrada", () => {
 
   it("sin violaciones de axe A/AA en la ficha de quien no tiene datos", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ReporteHoras datos={conInscriptoSinHoras()} />);
+    const { container } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={conInscriptoSinHoras()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Rocío Paz/ }));
     expect(await axeSinViolaciones(container)).toEqual([]);
@@ -105,6 +105,7 @@ describe("QA #60 · grupo «Sin zona asignada»", () => {
   it("con ciudades sin departamento (campaña terminada), «Sin zona asignada» sigue siendo lo último y no hay «Todo el departamento»", () => {
     render(
       <ReporteHoras
+        {...VISTA_ANTERIOR}
         datos={conSinZona([
           { nombre: "Zeta", colportores: [colportor("z", "Zoe Zeta", horasConstantes("2026-10-05", "2026-10-21", 1))] },
         ])}
@@ -122,7 +123,7 @@ describe("QA #60 · grupo «Sin zona asignada»", () => {
 
   it("la lista contraída también lo ofrece, con el nombre completo para el lector de pantalla, y se puede elegir", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={conSinZona()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={conSinZona()} />);
     await user.click(screen.getByRole("button", { name: "Contraer ciudades" }));
 
     const riel = screen.getByRole("navigation", { name: "Ciudades" });
@@ -140,7 +141,7 @@ describe("QA #60 · grupo «Sin zona asignada»", () => {
 
   it("al volver desde un colportor sin zona, el foco queda en el grupo (no en el <body>)", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={conSinZona()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={conSinZona()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Sin zona asignada/ }));
     await user.click(within(lista()).getByRole("button", { name: /Diego Machado/ }));
 
@@ -160,7 +161,7 @@ describe("QA #60 · 0 horas no es «sin datos»", () => {
       ...horasConstantes("2026-10-05", "2026-10-10", 6),
       ...horasConstantes("2026-10-12", "2026-10-17", 0),
     });
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Ana Silva/ }));
 
@@ -178,7 +179,7 @@ describe("QA #60 · datos límite en la lista y la tabla", () => {
     const largo = `Ñandú🙂${"X".repeat(150)}`;
     const datos = datosDePrueba();
     datos.ciudades[0].colportores.push(colportor("largo", largo, horasConstantes("2026-10-05", "2026-10-21", 3)));
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
 
     expect(within(tabla()).getByTitle(largo)).toBeInTheDocument();
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
@@ -200,7 +201,7 @@ describe("QA #60 · datos límite en la lista y la tabla", () => {
         },
       ],
     };
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     expect(screen.getByText("Departamento Rivera · 1 colportor · S2 · última semana completa contra S1")).toBeInTheDocument();
     expect(within(tabla()).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Ana Silva"]);
   });
@@ -209,7 +210,7 @@ describe("QA #60 · datos límite en la lista y la tabla", () => {
 describe("QA #60 · accesibilidad", () => {
   it("sin violaciones de axe A/AA con colportores sin zona, sin horas y con la lista contraída", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ReporteHoras datos={conSinZona()} />);
+    const { container } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={conSinZona()} />);
     expect(await axeSinViolaciones(container)).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Contraer ciudades" }));
     expect(await axeSinViolaciones(container)).toEqual([]);
@@ -217,7 +218,7 @@ describe("QA #60 · accesibilidad", () => {
 
   it("el título de la tabla de colportores y de la ficha son distintos (el lector de pantalla sabe en cuál está)", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePrueba()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePrueba()} />);
     expect(screen.getByRole("table", { name: "Horas, presentaciones, ventas y monto por colportor, semana" })).toBeInTheDocument();
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Ana Silva/ }));
@@ -233,7 +234,7 @@ describe("QA #60 · accesibilidad", () => {
     datos.ciudades[0].colportores = Array.from({ length: 60 }, (_, i) =>
       colportor(`c${i}`, `Colportor ${i}`, horasConstantes("2026-10-05", "2026-10-21", 4)),
     );
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
 
     const contenedor = tabla().parentElement as HTMLElement;
     expect(contenedor.className).toContain("overflow-auto");

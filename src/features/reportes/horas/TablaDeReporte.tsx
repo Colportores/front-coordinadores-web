@@ -16,6 +16,13 @@ export interface CeldaDeTabla {
   tendencia: Tendencia | null;
 }
 
+/** La fila «PROMEDIO» del grupo (vista 32 · K · 02): una cifra por columna, sin tendencia. */
+export interface PromedioDeTabla {
+  /** «por colportor · 10». */
+  nota: string;
+  celdas: { clave: ColumnaDeReporte; valor: string }[];
+}
+
 export type FilaDeTabla =
   | { tipo: "grupo"; clave: string; nombre: string; detalle: string }
   | {
@@ -40,7 +47,7 @@ const ANCHO_MINIMO_PRIMERA_COLUMNA = 240;
  */
 const PARTE_DE_LA_PRIMERA_COLUMNA = "24%";
 /** Las cifras con las que la flecha va en verde (alza) o rojo (baja); las demás columnas la dejan sin color. */
-const COLUMNAS_CON_COLOR: ReadonlySet<ColumnaDeReporte> = new Set(["horas", "presentaciones", "ventas", "monto"]);
+const COLUMNAS_CON_COLOR: ReadonlySet<ColumnaDeReporte> = new Set(["horas", "visitas", "casas", "presentaciones", "ventas", "bonificables", "monto"]);
 /** Lo que ocupa la tendencia al lado de la cifra: el encabezado reserva el mismo lugar para quedar justo sobre el número. */
 const CLASE_DE_TENDENCIA = "min-w-[46px]";
 /** El mismo lugar en el encabezado, pero cediendo ancho (hasta 0) antes de que la palabra del encabezado se corte (#207). */
@@ -55,6 +62,8 @@ export function TablaDeReporte({
   primeraColumna,
   columnas,
   filas,
+  promedio = null,
+  pie = null,
   mensajeVacio,
 }: {
   /** Nombre accesible de la tabla. */
@@ -62,6 +71,10 @@ export function TablaDeReporte({
   primeraColumna: string;
   columnas: { clave: ColumnaDeReporte; encabezado: string }[];
   filas: FilaDeTabla[];
+  /** «Mostrar promedio del grupo»: una fila más, arriba de todo, con su propia etiqueta y su borde (no depende del color). */
+  promedio?: PromedioDeTabla | null;
+  /** Lo que explica las cifras («—» no es un cero…), debajo de la tabla. */
+  pie?: string | null;
   mensajeVacio: string;
 }) {
   return (
@@ -112,6 +125,27 @@ export function TablaDeReporte({
                 </td>
               </tr>
             )}
+            {promedio && (
+              <tr data-fila="promedio" className="border-b-2 border-grafico-neutro bg-superficie-suave text-cuerpo">
+                <th scope="row" className="min-w-0 px-[18px] py-1.5 text-left font-normal">
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-semibold text-tinta">
+                      <span className="mr-2 text-etiqueta tracking-etiqueta text-marca-media">PROMEDIO</span>
+                      del grupo
+                    </span>
+                    <span className="truncate font-mono text-[10.5px] text-tinta-suave">{promedio.nota}</span>
+                  </span>
+                </th>
+                {promedio.celdas.map((celda) => (
+                  <td key={celda.clave} className="border-l border-borde-suave px-3 py-1.5">
+                    <span className="flex items-baseline justify-end gap-2 whitespace-nowrap">
+                      <span className="font-mono font-semibold text-tinta">{celda.valor}</span>
+                      <span className={CLASE_DE_TENDENCIA} />
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            )}
             {filas.map((fila) =>
               fila.tipo === "grupo" ? (
                 <tr key={fila.clave} className="border-b border-borde bg-superficie-suave">
@@ -153,6 +187,7 @@ export function TablaDeReporte({
           </tbody>
         </table>
       </div>
+      {pie && <p className="border-t border-borde px-4 pt-2 pb-2.5 text-[11.5px] text-tinta-suave">{pie}</p>}
     </div>
   );
 }

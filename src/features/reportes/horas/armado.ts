@@ -1,4 +1,5 @@
 import type { DatosHoras, Fecha } from "@/datos/reportes/contrato";
+import type { ClaveDeCifra, GraficoElegido, PeriodoDeGrafico, TipoDeGrafico } from "@/datos/reportes/preferencias";
 import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { diaYMes, nombreDelDia } from "@/datos/reportes/fechas";
 
@@ -9,11 +10,14 @@ import {
   crearCalendario,
   domingosConDatos,
   domingosComparables,
+  esPorcentajeDeCasas,
   formatearCifra,
+  formatearDecimal,
   formatearEntero,
   periodosDe,
   ultimoDatoAntesDe,
   type Calendario,
+  type Cifra,
   type ColumnaDeReporte,
   type Granularidad,
   type Periodo,
@@ -23,6 +27,7 @@ import {
   agregadoresDe,
   cifrasDelRango,
   cifrasVisibles,
+  definicionDe,
   listarNombres,
   MOSTRAR_POR_COBRAR,
   tendenciaDeCifra,
@@ -37,8 +42,26 @@ export function textoSinDatosDesde(fecha: Fecha): string {
   return `sin datos desde el ${diaYMes(fecha)}`;
 }
 
+/** Los gráficos de todos (quien nunca cambió nada, vista 32 · K · 01): horas, presentaciones, ventas y % por cobrar, en barras. */
+export const GRAFICOS_DE_TODOS: readonly GraficoElegido[] = (["horas", "presentaciones", "ventas", "porCobrar"] as const).map((cifra) => ({
+  cifra,
+  tipo: "barras" as const,
+  periodo: "toda_la_campania" as const,
+}));
+
+/** Cuántos períodos dibuja cada opción de período de un gráfico (`null`: todos los de la campaña). */
+const PERIODOS_DIBUJADOS: Record<PeriodoDeGrafico, number | null> = { ultimas_8: 8, ultimas_12: 12, toda_la_campania: null };
+
 /** Una tarjeta de la vista: la cifra del período con su tendencia, su gráfico y el total de la campaña. */
 export interface TarjetaArmada {
+  /** Su lugar en la lista de gráficos elegidos (`OpcionesDelReporte.graficos`): con él se edita o se quita. */
+  indice: number;
+  tipo: TipoDeGrafico;
+  periodo: PeriodoDeGrafico;
+  /** «Promedio por colportor: 27,4», si se pidió el promedio del grupo y hay varios colportores; si no, `null`. */
+  promedio: string | null;
+  /** Solo en los porcentajes y con el promedio del grupo: la altura del promedio en el gráfico (0 a 1). */
+  alturaDelPromedio: number | null;
   clave: ColumnaDeReporte;
   etiqueta: string;
   valor: string;
@@ -72,6 +95,11 @@ export interface ReporteArmado {
     primeraColumna: string;
     columnas: { clave: ColumnaDeReporte; encabezado: string }[];
     filas: FilaDeTabla[];
+    /**
+     * «Mostrar promedio del grupo»: el promedio por colportor de cada columna, solo si se pidió y hay varios colportores. Va aparte
+     * de las filas (no es un colportor: no se exporta ni cuenta como dato).
+     */
+    promedio: FilaDePromedio | null;
   };
   /**
    * Solo en el rango libre: por qué no se puede armar el reporte con las fechas escritas («desde» después de «hasta»,
@@ -80,9 +108,23 @@ export interface ReporteArmado {
   problemaDeRango: string | null;
 }
 
+/** La fila «PROMEDIO · por colportor · N» de la tabla (vista 32 · K · 02). */
+export interface FilaDePromedio {
+  /** «por colportor · 10». */
+  nota: string;
+  /** Una por columna, en el mismo orden; sin tendencia. */
+  celdas: { clave: ColumnaDeReporte; valor: string }[];
+}
+
 export interface OpcionesDelReporte {
   /** Mostrar el % por cobrar (V2). Por omisión, lo que diga `MOSTRAR_POR_COBRAR`. */
   porCobrar?: boolean;
+  /** Las columnas de la tabla y su orden (la elección del coordinador); vacío o ausente = las de todos. Solo en días, semanas y meses. */
+  columnas?: readonly ClaveDeCifra[];
+  /** Los gráficos (la elección del coordinador); vacío o ausente = los de todos (la base toma `[]` así: no se puede quitar el último). Solo en días, semanas y meses. */
+  graficos?: readonly GraficoElegido[];
+  /** «Mostrar promedio del grupo»: suma la fila PROMEDIO a la tabla y el promedio por colportor a las tarjetas. */
+  promedioDelGrupo?: boolean;
   /** Los colportores elegidos del ámbito (issue #107); vacío o ausente = todos los del ámbito. */
   elegidos?: readonly string[];
 }
@@ -97,7 +139,8 @@ export function armarReporte(
   granularidad: Granularidad,
   opciones: OpcionesDelReporte = {},
 ): ReporteArmado {
-  const cifras = cifrasVisibles(opciones.porCobrar ?? MOSTRAR_POR_COBRAR);
+  const porCobrar = opciones.porCobrar ?? MOSTRAR_POR_COBRAR;
+  const cifras = columnasDeLaTabla(opciones.columnas, porCobrar);
   const resuelto = acotarAColportores(resolverAmbito(datos, ambito), opciones.elegidos ?? []);
   const calendario = crearCalendario(
     datos.inicioCampania,
@@ -111,9 +154,22 @@ export function armarReporte(
   const esTotal = elegido === null;
 
   const periodos = periodosDe(granularidad, calendario);
-  const agregadores = agregadoresDe(resuelto.colportores);
-  const tarjetas = cifras.flatMap((cifra) => {
-    const tarjeta = armarTarjeta(cifra, agregadores, granularidad, calendario, periodos, esTotal);
+  const agregadores = agregadoresDe(resuelto.colportores, granularidad);
+  // Cada colportor con sus cifras: de acá salen las filas y los promedios del grupo.
+  const deCadaColportor = new Map(resuelto.colportores.map((c) => [c.id, agregadoresDe([c], granularidad)]));
+  const delGrupo = (clave: ColumnaDeReporte) =>
+    resuelto.colportores.map((c) => compararCon(granularidad, deCadaColportor.get(c.id)![clave], calendario)?.actual ?? CIFRA_SIN_DATOS);
+  const conPromedio = (opciones.promedioDelGrupo ?? false) && esTotal && resuelto.colportores.length > 0;
+  const tarjetas = graficosDeLaVista(opciones.graficos, porCobrar).flatMap(({ grafico, indice }) => {
+    const tarjeta = armarTarjeta(
+      { grafico, indice, cifra: definicionDe(grafico.cifra) },
+      agregadores,
+      granularidad,
+      calendario,
+      periodos,
+      esTotal,
+      conPromedio ? promedioDe(delGrupo(grafico.cifra)) : null,
+    );
     return tarjeta ? [tarjeta] : [];
   });
 
@@ -135,7 +191,7 @@ export function armarReporte(
   if (elegido) {
     descripcion = `${capitalizar(nombres)} de ${elegido.colportor.nombre} por ${NOMBRE_DE_GRANULARIDAD[granularidad]}`;
     primeraColumna = PRIMERA_COLUMNA_DEL_COLPORTOR[granularidad];
-    const propios = agregadoresDe([elegido.colportor]);
+    const propios = deCadaColportor.get(elegido.colportor.id)!;
     const cifrasDePeriodos = periodos.map((p) => cifras.map((c) => propios[c.clave](p.dias)));
     filas = periodos.map((p, i) => {
       const sinDatos = !propios.horas(p.dias).hayDatos;
@@ -179,7 +235,7 @@ export function armarReporte(
         });
       }
       for (const colportor of ciudad.colportores) {
-        const propios = agregadoresDe([colportor]);
+        const propios = deCadaColportor.get(colportor.id)!;
         const comparaciones = cifras.map((c) => compararCon(granularidad, propios[c.clave], calendario));
         const horas = compararCon(granularidad, propios.horas, calendario)?.actual ?? CIFRA_SIN_DATOS;
         filas.push({
@@ -215,8 +271,57 @@ export function armarReporte(
     bajaDelElegido: bajaDelElegido(resuelto),
     volverA: volverALaCiudad(resuelto),
     tarjetas,
-    tabla: { descripcion, primeraColumna, columnas: cifras.map((c) => ({ clave: c.clave, encabezado: c.columna })), filas },
+    tabla: {
+      descripcion,
+      primeraColumna,
+      columnas: cifras.map((c) => ({ clave: c.clave, encabezado: c.columna })),
+      filas,
+      promedio: conPromedio ? filaDePromedio(cifras, resuelto.colportores.length, delGrupo) : null,
+    },
     problemaDeRango: null,
+  };
+}
+
+/**
+ * Las columnas de la tabla: las que eligió el coordinador y en su orden, o las de todos. El % por cobrar (V2) no se muestra hasta que
+ * se conecte. Si lo elegido no deja ninguna columna que mostrar, se ven las de todos: la tabla nunca queda sin cifras.
+ */
+export function columnasDeLaTabla(elegidas: readonly ClaveDeCifra[] | undefined, porCobrar: boolean): DefinicionDeCifra[] {
+  const visibles = (elegidas ?? []).filter((clave) => porCobrar || clave !== "porCobrar").map(definicionDe);
+  return visibles.length > 0 ? visibles : cifrasVisibles(porCobrar);
+}
+
+/** Los gráficos que se dibujan: los elegidos o los de todos, cada uno con su lugar en la lista (sin el % por cobrar mientras es V2). */
+export function graficosDeLaVista(
+  elegidos: readonly GraficoElegido[] | undefined,
+  porCobrar: boolean,
+): { grafico: GraficoElegido; indice: number }[] {
+  const lista = elegidos && elegidos.length > 0 ? elegidos : GRAFICOS_DE_TODOS;
+  return lista.map((grafico, indice) => ({ grafico, indice })).filter(({ grafico }) => porCobrar || grafico.cifra !== "porCobrar");
+}
+
+/** El promedio de las cifras que tienen datos, o `null` si ninguna (un colportor sin datos no baja el promedio). */
+function promedioDe(cifras: Cifra[]): number | null {
+  const conDatos = cifras.filter((c) => c.hayDatos);
+  return conDatos.length === 0 ? null : conDatos.reduce((suma, c) => suma + c.valor, 0) / conDatos.length;
+}
+
+/** El promedio por colportor de una cifra, dicho como la cifra: las cantidades enteras si dan justo, con un decimal si no. */
+function formatearPromedio(valor: number | null, clave: ColumnaDeReporte): string {
+  if (valor === null) return "—";
+  if (clave === "porCobrar" || esPorcentajeDeCasas(clave)) return `${Math.round(valor)}%`;
+  if (clave === "monto") return `$U ${formatearEntero(valor)}`;
+  return clave === "horas" || clave === "promedio" || !Number.isInteger(valor) ? formatearDecimal(valor) : formatearEntero(valor);
+}
+
+function filaDePromedio(
+  cifras: DefinicionDeCifra[],
+  colportores: number,
+  delGrupo: (clave: ColumnaDeReporte) => Cifra[],
+): FilaDePromedio {
+  return {
+    nota: `por colportor · ${colportores}`,
+    celdas: cifras.map((c) => ({ clave: c.clave, valor: formatearPromedio(promedioDe(delGrupo(c.clave)), c.clave) })),
   };
 }
 
@@ -249,19 +354,25 @@ function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-/** La tarjeta de una cifra, o nada si esa cifra no tiene tarjeta (el monto va dentro de la de ventas). */
+/** Las cifras que la base cuenta por período y no se arman sumando días: no tienen total de la campaña. */
+const SIN_TOTAL_DE_CAMPANIA = new Set<ColumnaDeReporte>(["casas", "porcentajeRechazo", "porcentajeNoContesta"]);
+
+/** La tarjeta de un gráfico, o nada si esa cifra no tiene tarjeta (los días trabajados son del rango libre). */
 function armarTarjeta(
-  cifra: DefinicionDeCifra,
+  { grafico, indice, cifra }: { grafico: GraficoElegido; indice: number; cifra: DefinicionDeCifra },
   agregadores: Agregadores,
   granularidad: Granularidad,
   calendario: Calendario,
-  periodos: Periodo[],
+  todosLosPeriodos: Periodo[],
   esTotal: boolean,
+  promedioDelGrupo: number | null,
 ): TarjetaArmada | null {
   if (!cifra.tarjeta) return null;
   const { etiqueta, nombre } = cifra.tarjeta;
   const agregar = agregadores[cifra.clave];
   const comparacion = compararCon(granularidad, agregar, calendario);
+  const dibujados = PERIODOS_DIBUJADOS[grafico.periodo];
+  const periodos = dibujados === null ? todosLosPeriodos : todosLosPeriodos.slice(-dibujados);
   const cifrasDePeriodos = periodos.map((p) => agregar(p.dias));
 
   const maximo = Math.max(1, ...cifrasDePeriodos.filter((c) => c.hayDatos).map((c) => c.valor));
@@ -285,17 +396,24 @@ function armarTarjeta(
       ? [comparacion.rotulo, comparacion.contra].filter(Boolean).join(" · ")
       : `${comparacion.rotulo}: sin datos`;
 
-  const deLaCampania = agregar(calendario.diasHabiles);
-  // Las ventas de la campaña van con lo que sumaron en $U.
+  // Las ventas de la campaña van con lo que sumaron en $U. Las casas y los porcentajes no tienen total: no se arman sumando días.
+  const deLaCampania = SIN_TOTAL_DE_CAMPANIA.has(cifra.clave) ? CIFRA_SIN_DATOS : agregar(calendario.diasHabiles);
   const montoDeLaCampania = cifra.clave === "ventas" ? agregadores.monto(calendario.diasHabiles) : CIFRA_SIN_DATOS;
   const campania = [
-    `Campaña: ${formatearCifra(deLaCampania, true, cifra.clave)}`,
+    SIN_TOTAL_DE_CAMPANIA.has(cifra.clave) ? null : `Campaña: ${formatearCifra(deLaCampania, true, cifra.clave)}`,
     montoDeLaCampania.hayDatos ? formatearCifra(montoDeLaCampania, true, "monto") : null,
   ]
     .filter(Boolean)
     .join(" · ");
 
   return {
+    indice,
+    tipo: grafico.tipo,
+    periodo: grafico.periodo,
+    promedio: promedioDelGrupo === null ? null : `Promedio por colportor: ${formatearPromedio(promedioDelGrupo, cifra.clave)}`,
+    // En los porcentajes el promedio es un nivel del mismo gráfico (de 0 a 100): una línea punteada a esa altura.
+    alturaDelPromedio:
+      promedioDelGrupo !== null && esPorcentajeDeCasas(cifra.clave) ? Math.min(1, Math.max(0, promedioDelGrupo / maximo)) : null,
     clave: cifra.clave,
     etiqueta,
     valor: comparacion ? formatearCifra(comparacion.actual, esTotal, cifra.clave) : "—",
@@ -336,7 +454,7 @@ export function armarReporteDeRango(
       bajaDelElegido: bajaDelElegido(resuelto),
       volverA: volverALaCiudad(resuelto),
       tarjetas: [],
-      tabla: { descripcion: "Reporte del rango de fechas", primeraColumna: "COLPORTOR", columnas, filas: [] },
+      tabla: { descripcion: "Reporte del rango de fechas", primeraColumna: "COLPORTOR", columnas, filas: [], promedio: null },
       problemaDeRango: validado.texto,
     };
   }
@@ -356,6 +474,11 @@ export function armarReporteDeRango(
     const monto = agregadores.monto(dias);
     return [
       {
+        indice: -1,
+        tipo: "cifra",
+        periodo: "toda_la_campania",
+        promedio: null,
+        alturaDelPromedio: null,
         clave: cifra.clave,
         etiqueta: cifra.tarjeta.etiqueta,
         valor: formatearCifra(valor, esTotal, cifra.clave),
@@ -435,7 +558,18 @@ export function armarReporteDeRango(
     bajaDelElegido: bajaDelElegido(resuelto),
     volverA: volverALaCiudad(resuelto),
     tarjetas,
-    tabla: { descripcion, primeraColumna, columnas, filas },
+    tabla: {
+      descripcion,
+      primeraColumna,
+      columnas,
+      filas,
+      promedio:
+        (opciones.promedioDelGrupo ?? false) && esTotal && resuelto.colportores.length > 0
+          ? filaDePromedio(cifras, resuelto.colportores.length, (clave) =>
+              resuelto.colportores.map((c) => agregadoresDe([c])[clave](dias)),
+            )
+          : null,
+    },
     problemaDeRango: null,
   };
 }
