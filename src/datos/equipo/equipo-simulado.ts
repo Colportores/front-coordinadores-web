@@ -40,13 +40,13 @@ const ACOMPANANTES_DEL_PANEL: readonly AcompananteDelPanel[] = [
 /** Las notas de ejemplo del diseño (la vacía es «sin nota»). */
 const NOTAS = ["Buena presentación; practicar el cierre.", "Trabajamos juntos el sector norte de la zona.", "", "Le costó arrancar; mejoró a la tarde.", "Repasamos cómo ofrecer la colección.", ""];
 
-const CIUDADES = [
+export const CIUDADES = [
   { id: "riv", nombre: "Rivera", departamento: "Rivera" },
   { id: "art", nombre: "Artigas", departamento: "Artigas" },
   { id: "bu", nombre: "Bella Unión", departamento: "Artigas" },
 ];
 
-const NOMBRES: Record<string, string[]> = {
+export const NOMBRES: Record<string, string[]> = {
   riv: ["Lucía Fernández", "Bruno Techera", "Valentina Silva", "Joaquín Duarte", "Martín Olivera", "Florencia Pintos", "Camila Núñez", "Santiago Pereira", "Micaela Rodríguez", "Emiliano Sosa"],
   art: ["Sofía Cabral", "Agustina Rey", "Julieta Moreira", "Carolina Píriz", "Martina Correa", "Paula Ferreira", "Natalia Vidal", "Lorena Acuña"],
   bu: ["Gonzalo Méndez", "Federico Da Rosa", "Ignacio Bentancor", "Rodrigo Cardozo", "Matías Rivero", "Diego Machado", "Nicolás Viera"],
@@ -62,7 +62,7 @@ export const BAJAS_SIMULADAS: Record<string, BajaDeCuenta> = {
   "Nicolás Viera": { origen: "ADMIN", en: "2026-10-09" },
 };
 
-const ZONAS: Record<string, string[]> = {
+export const ZONAS: Record<string, string[]> = {
   riv: ["Centro", "Cerro del Marco", "Villa Sara", "Mandubí", "Rivera Chico", "Pueblo Nuevo", "Lagunón", "Bisso", "Santa Isabel", "La Pedrera"],
   art: ["Centro", "Cerro Ejido", "Pintadito", "Zorrilla", "Cuaró", "Ayuí", "Las Láminas", "Rampla"],
   bu: ["Centro", "Las Piedras", "Coronado", "Cainsa", "Barrio Este", "Mevir", "Tres Bocas"],

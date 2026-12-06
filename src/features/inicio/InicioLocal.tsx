@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import type { FuenteDatosFicha } from "@/datos/equipo/ficha/contrato";
 import type { FuenteDatosInicio, TableroDelDia } from "@/datos/inicio";
 import { InicioVista, type AccionesInicio } from "@/features/inicio/InicioVista";
 
@@ -11,6 +12,11 @@ import { InicioVista, type AccionesInicio } from "@/features/inicio/InicioVista"
  * aparte, que el navegador baja solo cuando esta vista se usa (el build de staging y producción nunca la renderiza).
  */
 let simulada: Promise<FuenteDatosInicio> | undefined;
+let fichaSimulada: Promise<FuenteDatosFicha> | undefined;
+function simuladaDeLaFicha(): Promise<FuenteDatosFicha> {
+  fichaSimulada ??= import("@/datos/equipo/ficha/simulado").then((m) => m.fuenteFichaSimulada);
+  return fichaSimulada;
+}
 function fuenteSimulada(): Promise<FuenteDatosInicio> {
   simulada ??= import("@/datos/inicio/simulado").then((m) => m.fuenteInicioSimulada);
   return simulada;
@@ -26,6 +32,7 @@ export function InicioLocal() {
   const acciones = useMemo<AccionesInicio>(
     () => ({
       obtenerDia: async (fecha) => ({ ok: true, tablero: await (await fuenteSimulada()).obtenerTablero({ fecha }) }),
+      obtenerFicha: async (colportor) => ({ ok: true, ficha: await (await simuladaDeLaFicha()).obtenerFicha(colportor) }),
     }),
     [],
   );
