@@ -7,7 +7,7 @@ import type { Ambito } from "./ambito";
 import { AMBITO_TODAS } from "./ambito";
 import type { Granularidad } from "./calculo";
 import canvas from "./canvas-32.json";
-import { datosDePrueba, datosDePruebaConVentas } from "./datos-de-prueba";
+import { datosDePrueba, datosDePruebaConVentas, COLUMNAS_ANTERIORES } from "./datos-de-prueba";
 import { cifrasVisibles, listarNombres, MOSTRAR_POR_COBRAR } from "./metricas";
 import type { FilaDeTabla } from "./TablaDeReporte";
 
@@ -54,7 +54,7 @@ describe("las cifras de los cinco tableros del canvas 32 (HU-REP-002), una por u
   it.each(tableros.map((t, i) => [canvas[i].tablero, t, canvas[i]] as const))(
     "%s: título, subtítulo, tarjetas y tabla coinciden con el canvas, con el % por cobrar encendido",
     (_nombre, { ambito, granularidad }, esperado) => {
-      const r = armarReporte(sim, ambito, granularidad, { porCobrar: true });
+      const r = armarReporte(sim, ambito, granularidad, { porCobrar: true, columnas: COLUMNAS_ANTERIORES });
       expect(r.titulo).toBe(esperado.titulo);
       // Lo único que se aparta del canvas: «· última semana completa» en Semanas (#167, decisión del 10/11, P1).
       expect(r.subtitulo).toBe(
@@ -70,7 +70,7 @@ describe("las cifras de los cinco tableros del canvas 32 (HU-REP-002), una por u
   it.each(tableros.map((t, i) => [canvas[i].tablero, t, canvas[i]] as const))(
     "%s: con el % por cobrar apagado (V2) es el mismo tablero sin esa tarjeta ni esa columna",
     (_nombre, { ambito, granularidad }, esperado) => {
-      const r = armarReporte(sim, ambito, granularidad);
+      const r = armarReporte(sim, ambito, granularidad, { columnas: COLUMNAS_ANTERIORES });
       expect(tarjetasComoEnElCanvas(r)).toEqual(esperado.tarjetas.filter((t) => t.etiqueta !== "% POR COBRAR"));
       expect(r.tabla.columnas.map((c) => c.encabezado)).toEqual(["HORAS", "PRESENTACIONES", "VENTAS", "MONTO"]);
       expect(filasComoEnElCanvas(r.tabla.filas, true)).toEqual(
@@ -81,7 +81,18 @@ describe("las cifras de los cinco tableros del canvas 32 (HU-REP-002), una por u
 
   it("el % por cobrar sigue apagado hasta que se conecte la V2", () => {
     expect(MOSTRAR_POR_COBRAR).toBe(false);
-    expect(cifrasVisibles(MOSTRAR_POR_COBRAR).map((c) => c.clave)).toEqual(["horas", "presentaciones", "ventas", "monto"]);
+    // Con las cifras del embudo (vista 32 · K), las de todos son diez; sin el % por cobrar, nueve.
+    expect(cifrasVisibles(MOSTRAR_POR_COBRAR).map((c) => c.clave)).toEqual([
+      "horas",
+      "visitas",
+      "casas",
+      "presentaciones",
+      "porcentajeRechazo",
+      "porcentajeNoContesta",
+      "ventas",
+      "bonificables",
+      "monto",
+    ]);
   });
 });
 
@@ -97,7 +108,7 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
     Object.fromEntries(fila(r, clave).celdas.map((c) => [c.clave, [c.valor, c.tendencia?.texto ?? null]]));
 
   it("todas las ciudades, por semanas: S2 contra S1", () => {
-    const r = armarReporte(datos, AMBITO_TODAS, "semana");
+    const r = armarReporte(datos, AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(r.tarjetas.map((t) => t.etiqueta)).toEqual(["HORAS", "PRESENTACIONES", "VENTAS"]);
     expect(tarjeta(r, "PRESENTACIONES")).toMatchObject({ valor: "96", nota: "S2 · contra S1", campania: "Campaña: 225" });
     expect(tarjeta(r, "PRESENTACIONES").tendencia?.texto).toBe("▲ 7%"); // 90 → 96
@@ -106,7 +117,7 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
   });
 
   it("el gráfico de cada cifra se dice con palabras y marca la semana en curso", () => {
-    const r = armarReporte(datos, AMBITO_TODAS, "semana");
+    const r = armarReporte(datos, AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(tarjeta(r, "PRESENTACIONES").resumenDelGrafico).toBe("Presentaciones por semana: S1: 90; S2: 96; S3: 39 (en curso).");
     expect(tarjeta(r, "VENTAS").resumenDelGrafico).toBe("Ventas por semana: S1: 30; S2: 40; S3: 16 (en curso).");
     expect(tarjeta(r, "VENTAS").barras.map((b) => [b.rotulo, b.enCurso])).toEqual([
@@ -118,7 +129,7 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
   });
 
   it("cada colportor trae sus cifras con su propia tendencia, y el monto en $U", () => {
-    const r = armarReporte(datos, AMBITO_TODAS, "semana");
+    const r = armarReporte(datos, AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(celdas(r, "ana")).toEqual({
       horas: ["36,0", "= 0%"],
       presentaciones: ["30", "▲ 25%"],
@@ -135,20 +146,20 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
   });
 
   it("la descripción de la tabla dice qué cifras trae", () => {
-    expect(armarReporte(datos, AMBITO_TODAS, "semana").tabla.descripcion).toBe(
+    expect(armarReporte(datos, AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES }).tabla.descripcion).toBe(
       "Horas, presentaciones, ventas y monto por colportor, semana",
     );
-    expect(armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "mes").tabla.descripcion).toBe(
+    expect(armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "mes", { columnas: COLUMNAS_ANTERIORES }).tabla.descripcion).toBe(
       "Horas, presentaciones, ventas y monto de Ana Silva por mes",
     );
-    expect(armarReporte(datos, AMBITO_TODAS, "dia", { porCobrar: true }).tabla.descripcion).toBe(
+    expect(armarReporte(datos, AMBITO_TODAS, "dia", { porCobrar: true, columnas: COLUMNAS_ANTERIORES }).tabla.descripcion).toBe(
       "Horas, presentaciones, ventas, monto y % por cobrar por colportor, día",
     );
     expect(listarNombres(cifrasVisibles(false).slice(0, 1))).toBe("horas");
   });
 
   it("la ficha de un colportor: una fila por semana, cada cifra comparada con la fila anterior y sin tendencia en la que está en curso", () => {
-    const r = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana");
+    const r = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana", { columnas: COLUMNAS_ANTERIORES });
     const porSemana = r.tabla.filas.flatMap((f) => (f.tipo === "fila" ? [f] : []));
     expect(porSemana.map((f) => f.nombre)).toEqual(["S1 · 05/10", "S2 · 12/10", "S3 · 19/10"]);
     expect(Object.fromEntries(porSemana[0].celdas.map((c) => [c.clave, [c.valor, c.tendencia?.texto ?? null]]))).toEqual({
@@ -171,13 +182,13 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
   });
 
   it("la campaña de un colportor incluye todos sus días", () => {
-    const r = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana");
+    const r = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(tarjeta(r, "PRESENTACIONES").campania).toBe("Campaña: 66"); // 24 + 30 + 12
     expect(tarjeta(r, "VENTAS").campania).toBe("Campaña: 22 · $U 18.000"); // 6 + 12 + 4; 6.000 + 9.000 + 3.000
   });
 
   it("sin datos de ventas (horas sí): guion, sin tendencia, y la tarjeta lo dice", () => {
-    const r = armarReporte(datosDePrueba(), AMBITO_TODAS, "semana");
+    const r = armarReporte(datosDePrueba(), AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(tarjeta(r, "VENTAS")).toMatchObject({ valor: "—", tendencia: null, nota: "S2: sin datos", campania: "Campaña: —" });
     expect(tarjeta(r, "PRESENTACIONES").resumenDelGrafico).toBe(
       "Presentaciones por semana: S1: sin datos; S2: sin datos; S3: sin datos (en curso).",
@@ -190,7 +201,7 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
   });
 
   it("un día sin datos de ventas no es un día de 0 ventas: no suma y no arrastra", () => {
-    const r = armarReporte(datos, { tipo: "colportor", colportorId: "beto" }, "dia");
+    const r = armarReporte(datos, { tipo: "colportor", colportorId: "beto" }, "dia", { columnas: COLUMNAS_ANTERIORES });
     const ultima = r.tabla.filas.at(-1);
     expect(ultima).toMatchObject({ tipo: "fila", nota: "sin datos · últimos datos el 15/10" });
     expect(ultima && ultima.tipo === "fila" && ultima.celdas.every((c) => c.valor === "—" && c.tendencia === null)).toBe(true);
@@ -198,13 +209,13 @@ describe("armarReporte · presentaciones, ventas y monto (datos a mano)", () => 
 
   it("un día con 0 ventas es un dato; el período en curso no se compara y el cerrado sí", () => {
     // Ana: hoy (21/10) tiene 0 ventas y 0 $U; ayer, 2 ventas y $U 1.500
-    const ayer = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "dia");
+    const ayer = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "dia", { columnas: COLUMNAS_ANTERIORES });
     const filas = ayer.tabla.filas.flatMap((f) => (f.tipo === "fila" ? [f] : []));
     const hoy = filas.at(-1)!;
     expect(hoy.enCurso).toBe(true);
     expect(hoy.celdas.find((c) => c.clave === "ventas")).toMatchObject({ valor: "0", tendencia: null }); // en curso: no se compara
     // cerrada la semana, 4 ventas contra 12 son ▼ 67 %
-    const cerrada = armarReporte({ ...datos, hoy: "2026-10-26" }, { tipo: "colportor", colportorId: "ana" }, "semana");
+    const cerrada = armarReporte({ ...datos, hoy: "2026-10-26" }, { tipo: "colportor", colportorId: "ana" }, "semana", { columnas: COLUMNAS_ANTERIORES });
     const s3 = cerrada.tabla.filas.flatMap((f) => (f.tipo === "fila" ? [f] : [])).find((f) => f.nombre.startsWith("S3"));
     expect(s3?.celdas.find((c) => c.clave === "ventas")).toMatchObject({ valor: "4", tendencia: expect.objectContaining({ texto: "▼ 67%" }) });
   });
@@ -251,7 +262,7 @@ describe("armarReporte · % por cobrar (V2), encendido", () => {
   });
 
   it("el estado por defecto no trae la tarjeta ni la columna", () => {
-    const r = armarReporte(datos, AMBITO_TODAS, "semana");
+    const r = armarReporte(datos, AMBITO_TODAS, "semana", { columnas: COLUMNAS_ANTERIORES });
     expect(r.tarjetas.map((t) => t.etiqueta)).not.toContain("% POR COBRAR");
     expect(r.tabla.columnas.map((c) => c.clave)).not.toContain("porCobrar");
   });

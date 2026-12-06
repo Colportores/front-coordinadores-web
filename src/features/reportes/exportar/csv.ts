@@ -16,8 +16,13 @@ const ENCABEZADO_DE_CIFRA: Record<ColumnaDeReporte, string> = {
   diasTrabajados: "Días trabajados",
   promedio: "Promedio de horas por día trabajado",
   acompaniadas: "Jornadas con acompañamiento",
+  visitas: "Visitas",
+  casas: "Casas visitadas",
+  porcentajeRechazo: "% de rechazo",
+  porcentajeNoContesta: "% de no contesta",
   presentaciones: "Presentaciones",
   ventas: "Ventas",
+  bonificables: "Libros bonificables",
   monto: "Monto ($U)",
   porCobrar: "% por cobrar",
 };

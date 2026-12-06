@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { ColportorHoras, DatosHoras } from "@/datos/reportes/contrato";
 import { crearHorasSimuladas } from "@/datos/reportes/simulado";
 
-import { colportor, datosDePrueba, datosDePruebaConVentas, horasConstantes, ventasConstantes } from "./datos-de-prueba";
+import { colportor, datosDePrueba, datosDePruebaConVentas, horasConstantes, ventasConstantes, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 const tabla = () => screen.getByRole("table");
@@ -26,7 +26,7 @@ const celdasDe = (fila: HTMLElement) => within(fila).getAllByRole("cell").map((c
 
 describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
   it("arranca con las tarjetas de horas, presentaciones y ventas, y las cuatro columnas; el % por cobrar (V2) no está", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
 
     expect(tarjetas()).toEqual(["HORAS", "PRESENTACIONES", "VENTAS"]);
     expect(within(tabla()).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
@@ -41,7 +41,7 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
   });
 
   it("cada tarjeta muestra su cifra, su tendencia, contra qué se compara y el total de la campaña", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
 
     const presentaciones = within(tarjeta("PRESENTACIONES"));
     expect(presentaciones.getByText("96")).toBeInTheDocument();
@@ -57,20 +57,20 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
   });
 
   it("los gráficos de presentaciones y de ventas tienen texto para el lector de pantalla", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     expect(screen.getByRole("img", { name: "Presentaciones por semana: S1: 90; S2: 96; S3: 39 (en curso)." })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Ventas por semana: S1: 30; S2: 40; S3: 16 (en curso)." })).toBeInTheDocument();
   });
 
   it("la tabla trae las cifras de cada colportor con su tendencia, y el monto en $U", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     expect(celdasDe(filaDe(/Ana Silva/))).toEqual(["36,0= 0%sin cambios", "30▲ 25%subió 25 %", "12▲ 100%subió 100 %", "$U 9.000▲ 50%subió 50 %"]);
     expect(celdasDe(filaDe(/Beto Techera/))).toEqual(["32,0▼ 33%bajó 33 %", "12▼ 33%bajó 33 %", "4▼ 33%bajó 33 %", "$U 3.200▼ 33%bajó 33 %"]);
   });
 
   it("elegir una ciudad cambia las tres tarjetas y las filas a la vez", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Artigas/ }));
 
     // Artigas es Carla sola: S2 36 presentaciones, 18 ventas
@@ -83,7 +83,7 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
 
   it("cambiar de período recalcula las cifras de ventas y mantiene el ámbito", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
 
     await user.click(screen.getByRole("button", { name: "Días" }));
@@ -99,7 +99,7 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
 
   it("la ficha de un colportor trae todas las cifras por período, y la semana en curso no lleva tendencia", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Ana Silva/ }));
 
@@ -120,7 +120,7 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
 
   it("un colportor sin datos tiene guion en todas las cifras, con el aviso, y nada que comparar", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(screen.getByRole("button", { name: "Días" }));
 
@@ -131,7 +131,7 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
   });
 
   it("cuando todavía no llegaron ventas, las tarjetas lo dicen y las horas siguen", () => {
-    render(<ReporteHoras datos={datosDePrueba()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePrueba()} />);
     const ventas = within(tarjeta("VENTAS"));
     expect(ventas.getByText("—")).toBeInTheDocument();
     expect(ventas.getByText("S2: sin datos")).toBeInTheDocument();
@@ -143,10 +143,10 @@ describe("ReporteHoras · presentaciones, ventas y monto (HU-REP-002)", () => {
 
 describe("ReporteHoras · % por cobrar (V2)", () => {
   it("apagado, ni la tarjeta ni la columna; encendido, la cifra en % y la tendencia en puntos", () => {
-    const { rerender } = render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    const { rerender } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     expect(screen.queryByRole("region", { name: "% POR COBRAR" })).not.toBeInTheDocument();
 
-    rerender(<ReporteHoras datos={datosDePruebaConVentas()} mostrarPorCobrar />);
+    rerender(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} mostrarPorCobrar />);
     const pc = within(tarjeta("% POR COBRAR"));
     expect(pc.getByText("42%")).toBeInTheDocument();
     expect(pc.getByText("▲ 14 pts")).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe("ReporteHoras · % por cobrar (V2)", () => {
         })),
       })),
     };
-    render(<ReporteHoras datos={sinCobros} mostrarPorCobrar />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={sinCobros} mostrarPorCobrar />);
     expect(within(tarjeta("% POR COBRAR")).getByText("—")).toBeInTheDocument();
     expect(within(tarjeta("% POR COBRAR")).getByText("S2: sin datos")).toBeInTheDocument();
     expect(celdasDe(filaDe(/Ana Silva/)).at(-1)).toBe("— sin datos");
@@ -179,7 +179,7 @@ describe("ReporteHoras · con los datos de ejemplo del diseño (ventas)", () => 
   const sim = crearHorasSimuladas();
 
   it("las tarjetas del primer tablero son las del canvas: 653 presentaciones, 209 ventas y $U 3.633.950 en la campaña", () => {
-    render(<ReporteHoras datos={sim} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={sim} />);
     expect(within(tarjeta("PRESENTACIONES")).getByText("653")).toBeInTheDocument();
     expect(within(tarjeta("PRESENTACIONES")).getByText("= 0%")).toBeInTheDocument();
     expect(within(tarjeta("PRESENTACIONES")).getByText("Campaña: 4.688")).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("ReporteHoras · con los datos de ejemplo del diseño (ventas)", () => 
 
   it("Bruno Techera: en su ficha cada semana trae sus cifras, y las semanas sin datos van con guion", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={sim} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={sim} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Bruno Techera/ }));
 
@@ -209,7 +209,7 @@ describe("ReporteHoras · datos límite de las ventas", () => {
       hoy: "2026-10-21",
       ciudades: [{ id: "x", nombre: "Rivera", departamento: "Rivera", colportores: muchos }],
     };
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     expect(within(tabla()).getAllByRole("rowheader")).toHaveLength(300);
     expect(within(tarjeta("PRESENTACIONES")).getByText("9.000")).toBeInTheDocument(); // 300 × 5 × 6 días
     expect(within(tarjeta("VENTAS")).getByText("Campaña: 9.000 · $U 6.750.000")).toBeInTheDocument();
@@ -230,32 +230,32 @@ describe("ReporteHoras · datos límite de las ventas", () => {
         },
       ],
     };
-    const { rerender } = render(<ReporteHoras datos={datos} />);
+    const { rerender } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     const celda = celdasDe(filaDe(/Ana/));
     expect(celda[3]).toContain("$U 592.592.592"); // 6 días de 98.765.432
     // cada columna de cifras tiene su ancho, y la tabla no baja de lo que necesitan (no se aprieta ni se corta)
-    expect(tabla().style.minWidth).toBe("880px");
-    rerender(<ReporteHoras datos={datos} mostrarPorCobrar />);
-    expect(tabla().style.minWidth).toBe("1040px");
+    expect(tabla().style.minWidth).toBe("664px");
+    rerender(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} mostrarPorCobrar />);
+    expect(tabla().style.minWidth).toBe("780px");
   });
 
   it("textos largos: el nombre se recorta con puntos pero se lee entero", () => {
     const nombre = "María de los Ángeles Fernández de la Cruz y Pereira de Souza";
     const datos = datosDePruebaConVentas();
     datos.ciudades[0].colportores[0] = { ...datos.ciudades[0].colportores[0], nombre };
-    render(<ReporteHoras datos={datos} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     const fila = filaDe(nombre);
     expect(within(fila).getByTitle(nombre)).toHaveClass("truncate");
   });
 
   it("volver a la pestaña (se monta de nuevo) arranca otra vez en todas las ciudades, por semanas", async () => {
     const user = userEvent.setup();
-    const primera = render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    const primera = render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.click(within(lista()).getByRole("button", { name: /^Artigas/ }));
     await user.click(screen.getByRole("button", { name: "Meses" }));
     primera.unmount();
 
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     expect(screen.getByRole("heading", { level: 2, name: "Todas las ciudades" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Semanas", pressed: true })).toBeInTheDocument();
     expect(within(tarjeta("VENTAS")).getByText("40")).toBeInTheDocument();
@@ -263,7 +263,7 @@ describe("ReporteHoras · datos límite de las ventas", () => {
 
   it("doble toque en una ciudad o en un período no repite ni mezcla las cifras", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     await user.dblClick(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.dblClick(screen.getByRole("button", { name: "Días" }));
     expect(tarjetas()).toHaveLength(3);
@@ -274,12 +274,12 @@ describe("ReporteHoras · datos límite de las ventas", () => {
   it("si los datos cambian y el colportor elegido desaparece, vuelve a todas las ciudades con las cifras de todas", async () => {
     const user = userEvent.setup();
     const datos = datosDePruebaConVentas();
-    const { rerender } = render(<ReporteHoras datos={datos} />);
+    const { rerender } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={datos} />);
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
     await user.click(within(lista()).getByRole("button", { name: /Ana Silva/ }));
     expect(within(tarjeta("VENTAS")).getByText("12")).toBeInTheDocument();
 
-    rerender(<ReporteHoras datos={{ ...datos, ciudades: datos.ciudades.slice(1) }} />);
+    rerender(<ReporteHoras {...VISTA_ANTERIOR} datos={{ ...datos, ciudades: datos.ciudades.slice(1) }} />);
     expect(screen.getByRole("heading", { level: 2, name: "Todas las ciudades" })).toBeInTheDocument();
     expect(within(tarjeta("VENTAS")).getByText("24")).toBeInTheDocument(); // Carla 18 + Darío 6
   });
@@ -293,7 +293,7 @@ describe("ReporteHoras · accesibilidad de las cifras nuevas (axe A/AA, sin cont
 
   it("no tiene violaciones con las tarjetas y las columnas nuevas, ni con el % por cobrar encendido", async () => {
     const user = userEvent.setup();
-    const { container } = render(<ReporteHoras datos={crearHorasSimuladas()} mostrarPorCobrar />);
+    const { container } = render(<ReporteHoras {...VISTA_ANTERIOR} datos={crearHorasSimuladas()} mostrarPorCobrar />);
     expect(await violaciones(container)).toEqual([]);
 
     await user.click(within(lista()).getByRole("button", { name: /^Rivera/ }));
@@ -302,7 +302,7 @@ describe("ReporteHoras · accesibilidad de las cifras nuevas (axe A/AA, sin cont
   }, 30_000);
 
   it("las tendencias se leen como frase y el triángulo queda oculto", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} mostrarPorCobrar />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} mostrarPorCobrar />);
     for (const triangulo of screen.getAllByText(/^[▲▼] /)) {
       expect(triangulo).toHaveAttribute("aria-hidden", "true");
     }

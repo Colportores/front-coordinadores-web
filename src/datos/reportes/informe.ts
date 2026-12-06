@@ -23,6 +23,11 @@ export type AmbitoDelInforme =
 export interface PedidoDeInforme {
   ambito: AmbitoDelInforme;
   granularidad: GranularidadDelInforme;
+  /**
+   * Las columnas que la tabla tiene en pantalla, en su orden (HU-REP-005, backend-supabase#325): el informe sale con esas. Sin
+   * ellas, la función arma las suyas. La función las valida contra la misma lista que el panel (`CIFRAS_CONOCIDAS`).
+   */
+  columnas?: string[];
 }
 
 /**

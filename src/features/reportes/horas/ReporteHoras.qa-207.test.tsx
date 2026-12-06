@@ -26,14 +26,10 @@ function compruebaCabecera() {
   const encabezados = encabezadosDeCifras();
   expect(encabezados.length).toBeGreaterThanOrEqual(4);
   for (const e of encabezados) {
-    const texto = e.querySelector(
-      "span > span:not([aria-hidden])",
-    ) as HTMLElement;
-    const lugar = e.querySelector("span[aria-hidden]") as HTMLElement;
+    const texto = e.querySelector("span") as HTMLElement;
     expect(texto.className).not.toMatch(CORTES_EN_LA_PALABRA);
-    expect(lugar).toHaveClass("w-[46px]", "min-w-0", "shrink-[100]");
-    // El lugar es solo para alinear: no lo lee el lector de pantalla y el nombre accesible del encabezado es su texto.
-    expect(lugar).toHaveTextContent("");
+    // La tendencia va debajo de la cifra: el encabezado ya no reserva su lugar y su nombre accesible es su texto.
+    expect(e.querySelector("span[aria-hidden]")).toBeNull();
     expect(e.textContent).toBe(texto.textContent);
   }
 }
@@ -105,20 +101,17 @@ describe("ReporteHoras · la cabecera de la tabla sin corte dentro de la palabra
     );
   });
 
-  it("las celdas de datos conservan el lugar de la tendencia de 46 px (el reparto del ancho no cambió) y sus flechas con el texto accesible", () => {
+  it("las celdas de datos llevan la tendencia debajo de la cifra, con su línea reservada y sus flechas con el texto accesible", () => {
     render(<ReporteHoras datos={datosDePrueba()} />);
 
-    const filas = within(screen.getByRole("table"))
-      .getAllByRole("row")
-      .slice(1);
+    const filas = within(screen.getByRole("table")).getAllByRole("row").slice(1);
     const celdas = filas.flatMap((f) => within(f).queryAllByRole("cell"));
     expect(celdas.length).toBeGreaterThan(0);
     for (const c of celdas) {
-      const lugar = c.querySelector(
-        'span[class*="min-w-[46px]"]',
-      ) as HTMLElement;
-      expect(lugar).not.toBeNull();
-      expect(lugar.className).not.toMatch(/(^|\s)(shrink|w-\[46px\]|min-w-0)/);
+      const [cifra, tendencia] = Array.from((c.firstElementChild as HTMLElement).children) as HTMLElement[];
+      expect(cifra).toBeDefined();
+      expect(tendencia.className).toMatch(/min-h-3\.5/);
+      expect(tendencia.className).not.toMatch(/(^|\s)(shrink|w-\[46px\]|min-w-0)/);
     }
     expect(
       within(screen.getByRole("table")).getAllByText(

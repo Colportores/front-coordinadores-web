@@ -3,12 +3,15 @@ import type {
   ColportorHoras,
   DatosHoras,
   DatosReportes,
+  EmbudoDelPeriodo,
   Fecha,
   FuenteDatosReportes,
   VentasDelDia,
 } from "@/datos/reportes/contrato";
 import { BAJAS_SIMULADAS } from "@/datos/equipo/equipo-simulado";
 import { diaDeSemana, diasEntre, sumarDias } from "@/datos/reportes/fechas";
+import { SIN_PREFERENCIAS } from "@/datos/reportes/preferencias";
+import { lunesDe, primeroDelMes } from "@/lib/dias";
 import { generadorDeAzar } from "@/lib/azar";
 
 /** Datos de ejemplo del diseño ("Panel Coordinador", pestaña Reportes). */
@@ -75,6 +78,45 @@ function diasHabiles(inicio: Fecha, hoy: Fecha): Fecha[] {
   return dias;
 }
 
+/** Suma días en un período: visitas y bonificables se suman; las casas, a lo sumo, se repiten entre días (una casa visitada dos días cuenta una vez). */
+function embudoDePeriodo(dias: EmbudoDelPeriodo[]): EmbudoDelPeriodo {
+  const suma = (campo: keyof EmbudoDelPeriodo) => dias.reduce((total, d) => total + d[campo], 0);
+  const casas = Math.round(suma("casas") * 0.92);
+  const parte = (campo: "rechazadas" | "noContestan") => Math.min(casas, Math.round(suma(campo) * 0.92));
+  return { visitas: suma("visitas"), casas, rechazadas: parte("rechazadas"), noContestan: parte("noContestan"), bonificables: suma("bonificables") };
+}
+
+/**
+ * El embudo simulado de un colportor (visitas, casas, rechazos, «no contesta», bonificables) por día, semana y mes. Sale de su propio
+ * generador, así que no cambia ninguna de las demás cifras (el canvas 32C las compara).
+ */
+function embudoSimulado(nombre: string, horasPorDia: Record<Fecha, number>, ventasPorDia: Record<Fecha, VentasDelDia>) {
+  const r = generadorDeAzar(hashDeTexto(`${nombre}|embudo`));
+  const porDia: Record<Fecha, EmbudoDelPeriodo> = {};
+  for (const fecha of Object.keys(horasPorDia).sort((a, b) => a.localeCompare(b))) {
+    const v = ventasPorDia[fecha];
+    const visitas = Math.round(v.presentaciones * (1.9 + r() * 0.7));
+    const casas = Math.round(visitas * (0.74 + r() * 0.12));
+    porDia[fecha] = {
+      visitas,
+      casas,
+      rechazadas: Math.round(casas * (0.14 + r() * 0.16)),
+      noContestan: Math.round(casas * (0.16 + r() * 0.15)),
+      bonificables: Math.round(v.ventas * (1 + r() * 1.2)),
+    };
+  }
+  const agrupar = (clave: (fecha: Fecha) => Fecha) => {
+    const grupos = new Map<Fecha, EmbudoDelPeriodo[]>();
+    for (const [fecha, dia] of Object.entries(porDia)) grupos.set(clave(fecha), [...(grupos.get(clave(fecha)) ?? []), dia]);
+    return Object.fromEntries([...grupos].map(([k, dias]) => [k, embudoDePeriodo(dias)]));
+  };
+  return {
+    embudoPorDia: porDia,
+    embudoPorSemana: agrupar(lunesDe),
+    embudoPorMes: agrupar(primeroDelMes),
+  };
+}
+
 function colportorSimulado(nombre: string, dias: Fecha[]): ColportorHoras {
   const r = generadorDeAzar(hashDeTexto(nombre));
   const base = (23 + r() * 8) / 6;
@@ -111,6 +153,7 @@ function colportorSimulado(nombre: string, dias: Fecha[]): ColportorHoras {
     horasPorDia,
     acompaniadasPorDia,
     ventasPorDia,
+    ...embudoSimulado(nombre, horasPorDia, ventasPorDia),
     sinDatosDesde,
     // Las mismas dos personas de Equipo con la cuenta dada de baja (HU-AUTH-013, #242): siguen en el reporte, con el aviso.
     ...(BAJAS_SIMULADAS[nombre] ? { cuentaDadaDeBaja: BAJAS_SIMULADAS[nombre] } : {}),
@@ -183,5 +226,16 @@ export const fuenteReportesSimulada: FuenteDatosReportes = {
   },
   async obtenerHoras() {
     return crearHorasSimuladas();
+  },
+  async obtenerPreferencias() {
+    return SIN_PREFERENCIAS;
+  },
+  /** Sin base detrás no se guarda nada: dice la verdad en vez de contestar «guardado». El sitio de prueba guarda en el navegador. */
+  async guardarPreferencias() {
+    return {
+      ok: false as const,
+      causa: "rechazado" as const,
+      mensaje: "Esta versión de prueba no guarda cómo ves Reportes. Entrá al panel con tu cuenta para guardarlo.",
+    };
   },
 };
