@@ -146,8 +146,11 @@ describe("K · 06 · «✎ Editar columnas»", () => {
     await user.click(botonEditarColumnas());
     const panel = panelDeColumnas();
 
-    expect(within(panel).getByRole("button", { name: "Subir HORAS" })).toBeDisabled();
-    expect(within(panel).getByRole("button", { name: "Bajar MONTO" })).toBeDisabled();
+    // `aria-disabled` y no `disabled`: el foco no se pierde cuando una columna llega al borde.
+    expect(within(panel).getByRole("button", { name: "Subir HORAS" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(panel).getByRole("button", { name: "Bajar MONTO" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(within(panel).getByRole("button", { name: "Subir HORAS" }));
+    expect(encabezados().slice(1, 3)).toEqual(["HORAS", "VISITAS"]);
 
     await user.click(within(panel).getByRole("button", { name: "Subir % RECHAZO" }));
     await user.click(within(panel).getByRole("button", { name: "Subir % RECHAZO" }));

@@ -167,7 +167,7 @@ describe("QA #83 · casos límite del guardado", () => {
 });
 
 describe("QA #83 · hallazgos", () => {
-  it.skip("QA #83: al subir una columna hasta arriba (o bajarla hasta abajo) la flecha se deshabilita con el foco puesto y el teclado cae al <body> (Esc deja de cerrar el panel)", async () => {
+  it("QA #83: al subir una columna hasta arriba (o bajarla hasta abajo) la flecha se deshabilita con el foco puesto y el teclado cae al <body> (Esc deja de cerrar el panel)", async () => {
     const user = userEvent.setup();
     vista();
     await user.click(botonEditarColumnas());
@@ -181,7 +181,7 @@ describe("QA #83 · hallazgos", () => {
     expect(focoUsable()).toBe(true);
   });
 
-  it.skip("QA #83: «Vista tuya · Restablecer» desaparece al usarlo y el foco cae al <body>", async () => {
+  it("QA #83: «Vista tuya · Restablecer» desaparece al usarlo y el foco cae al <body>", async () => {
     const user = userEvent.setup();
     vista({ columnas: ["visitas", "horas"], graficos: [] });
     await user.click(screen.getByRole("button", { name: "Restablecer" }));
@@ -189,7 +189,7 @@ describe("QA #83 · hallazgos", () => {
     expect(focoUsable()).toBe(true);
   });
 
-  it.skip("QA #83: «Reintentar» desaparece mientras guarda y el foco cae al <body> (no queda en el aviso ni en un control cercano)", async () => {
+  it("QA #83: «Reintentar» desaparece mientras guarda y el foco cae al <body> (no queda en el aviso ni en un control cercano)", async () => {
     const user = userEvent.setup();
     const guardar = mock();
     guardar.mockResolvedValueOnce(sinConexion);
@@ -218,7 +218,7 @@ describe("QA #83 · hallazgos", () => {
     await user.click(botonDelGrafico("HORAS"));
     expect(screen.getByRole("button", { name: "Quitar gráfico" })).toHaveAttribute("aria-disabled", "true");
   });
-  it.skip("QA #83: con la fila de tarjetas en cuatro lugares (tres gráficos y «+ Sumar un gráfico») el editor de la primera tarjeta, de 330 px y anclado a la derecha de una tarjeta de 240 px, se corta 50 a 90 px contra el borde izquierdo del panel (1280 a 1440 px)", async () => {
+  it("QA #83: con la fila de tarjetas en cuatro lugares (tres gráficos y «+ Sumar un gráfico») el editor de la primera tarjeta, de 330 px y anclado a la derecha de una tarjeta de 240 px, se corta 50 a 90 px contra el borde izquierdo del panel (1280 a 1440 px)", async () => {
     const user = userEvent.setup();
     vista();
     await user.click(botonDelGrafico("HORAS"));

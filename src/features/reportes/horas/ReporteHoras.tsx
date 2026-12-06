@@ -246,6 +246,8 @@ export function ReporteHoras({
                     type="button"
                     onClick={() => {
                       setEditor(null);
+                      // El chip desaparece al usarlo: el foco pasa al botón de al lado, no al <body>.
+                      focoPendiente.current = "editar-columnas";
                       vista.restablecer();
                     }}
                     className="font-semibold text-marca-media underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
@@ -342,7 +344,11 @@ export function ReporteHoras({
             </span>
             <button
               type="button"
-              onClick={vista.reintentar}
+              onClick={() => {
+                // El aviso desaparece mientras guarda: el foco queda en un control cercano, no en el <body>.
+                focoPendiente.current = "editar-columnas";
+                vista.reintentar();
+              }}
               className="inline-flex min-h-8 flex-none items-center rounded-control bg-marca px-3 text-chico font-semibold text-superficie focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acento"
             >
               Reintentar
@@ -385,7 +391,7 @@ export function ReporteHoras({
                     : `repeat(${reporte.tarjetas.length + (sumarEnLaFila ? 1 : 0)}, minmax(0, 1fr))`,
               }}
             >
-              {reporte.tarjetas.map(({ clave, indice, ...tarjeta }) => {
+              {reporte.tarjetas.map(({ clave, indice, ...tarjeta }, posicion) => {
                 const abierto = editor?.tipo === "grafico" && editor.indice === indice;
                 const editable = !esRango && indice >= 0;
                 const grafico = editable ? graficosParaEditar(vista.preferencias)[indice] : undefined;
@@ -432,6 +438,7 @@ export function ReporteHoras({
                         porCobrar={mostrarPorCobrar}
                         sePuedeQuitar={sePuedeQuitar(vista.preferencias, mostrarPorCobrar)}
                         alCambiar={(cambio) => cambiarVista(cambiarGrafico(vista.preferencias, indice, cambio))}
+                        anclaje={posicion === 0 ? "izquierda" : "derecha"}
                         alSumar={!sumarEnLaFila && !esRango && sePuedeSumar(vista.preferencias) ? sumarUnGrafico : undefined}
                         alQuitar={() => {
                           cambiarVista(quitarGrafico(vista.preferencias, indice, mostrarPorCobrar));
