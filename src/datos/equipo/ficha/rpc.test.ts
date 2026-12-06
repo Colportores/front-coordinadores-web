@@ -297,4 +297,26 @@ describe("la ficha del colportor contra las RPC", () => {
     const semanal = llamarRpc.mock.calls.find(([n, a]) => n === "ventas_por_ciudad_y_colportor" && a.p_agrupar === "semana");
     expect(semanal?.[1].p_desde).toBe("2025-10-20");
   });
+
+  it("quien cambió de ciudad a mitad de semana (una fila por ciudad) suma las filas, no las pisa", async () => {
+    const OTRA_CIUDAD = "44444444-4444-4444-8444-444444444444";
+    const respuestas = respuestasBase({
+      ventas_por_ciudad_y_colportor: ({ p_agrupar }: Record<string, unknown>) =>
+        p_agrupar === "semana"
+          ? [
+              venta("2026-10-12", { ventas: 4, monto_total: 1000000, presentaciones: 10, visitas: 30, casas: 25, cobrado: 400000 }),
+              venta("2026-10-12", { ciudad_id: OTRA_CIUDAD, ventas: 9, monto_total: 2000000, presentaciones: 12, visitas: 20, casas: 15, cobrado: 100000 }),
+            ]
+          : [venta("2026-10-20", { ventas: 1, visitas: 3, casas: 3, monto_total: 100000 }), venta("2026-10-20", { ciudad_id: OTRA_CIUDAD, ventas: 2, visitas: 4, casas: 4, monto_total: 200000 })],
+      horas_por_ciudad_y_colportor: ({ p_agrupar }: Record<string, unknown>) =>
+        p_agrupar === "semana" ? [hora("2026-10-12", 10), hora("2026-10-12", 7.5)] : [hora("2026-10-20", 2), hora("2026-10-20", 1.5)],
+    });
+    const { fuente } = crear(respuestas);
+
+    const ficha = await fuente.obtenerFicha({ id: LUCIA, nombre: "Lucía Fernández" });
+
+    expect(ficha?.semana.cifras).toMatchObject({ ventas: 13, visitas: 50, casasVisitadas: 40, presentaciones: 22, montoPesos: 30000, porCobrarPesos: 25000 });
+    expect(ficha?.campania.filas.find((f) => f.semana === 7)).toMatchObject({ horas: 17.5, ventas: 13, casas: 40 });
+    expect(ficha?.semana.filas[0]).toMatchObject({ horas: 3.5, ventas: 3, casas: 7, montoPesos: 3000 });
+  });
 });

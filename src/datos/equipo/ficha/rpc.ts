@@ -108,27 +108,31 @@ function cuentasDe(
 ): Map<string, Cuenta> {
   const cuentas = new Map<string, Cuenta>();
   const de = (clave: string) => cuentas.get(clave) ?? { ...VACIA };
+  // Una fila por ciudad: quien cambió de ciudad a mitad de período tiene dos (o más) del mismo día o semana, y se suman. Las casas
+  // son de ciudades distintas, así que también suman.
   for (const fila of ventas) {
     const clave = aClave(cadena(rpcVentas, fila, "periodo_inicio"));
+    const antes = de(clave);
     const cobrado = numeroONulo(rpcVentas, fila, "cobrado");
     cuentas.set(clave, {
-      ...de(clave),
-      visitas: numero(rpcVentas, fila, "visitas"),
-      casas: numero(rpcVentas, fila, "casas"),
-      presentaciones: numero(rpcVentas, fila, "presentaciones"),
-      ventas: numero(rpcVentas, fila, "ventas"),
-      montoPesos: aPesos(numero(rpcVentas, fila, "monto_total")),
-      cobradoPesos: cobrado === null ? null : aPesos(cobrado),
+      ...antes,
+      visitas: antes.visitas + numero(rpcVentas, fila, "visitas"),
+      casas: antes.casas + numero(rpcVentas, fila, "casas"),
+      presentaciones: antes.presentaciones + numero(rpcVentas, fila, "presentaciones"),
+      ventas: antes.ventas + numero(rpcVentas, fila, "ventas"),
+      montoPesos: Math.round((antes.montoPesos + aPesos(numero(rpcVentas, fila, "monto_total"))) * 100) / 100,
+      cobradoPesos: cobrado === null ? antes.cobradoPesos : (antes.cobradoPesos ?? 0) + aPesos(cobrado),
     });
   }
   for (const fila of horas) {
     const clave = aClave(cadena(rpcHoras, fila, "periodo_inicio"));
     const jornadas = numero(rpcHoras, fila, "jornadas");
     if (jornadas <= 0) continue;
+    const antes = de(clave);
     cuentas.set(clave, {
-      ...de(clave),
-      horas: numero(rpcHoras, fila, "horas"),
-      jornadas,
+      ...antes,
+      horas: Math.round((antes.horas + numero(rpcHoras, fila, "horas")) * 100) / 100,
+      jornadas: antes.jornadas + jornadas,
     });
   }
   return cuentas;
