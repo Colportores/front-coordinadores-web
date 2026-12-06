@@ -76,9 +76,10 @@ describe("TablaDeReporte · ancho y cabecera (#188)", () => {
 
     const cols = container.querySelectorAll("colgroup col");
     expect(cols).toHaveLength(1 + CLAVES.length);
-    expect((cols[0] as HTMLElement).style.width).toMatch(/^\d+%$/);
-    expect(parseInt((cols[0] as HTMLElement).style.width)).toBeGreaterThanOrEqual(16);
-    for (const c of Array.from(cols).slice(1)) expect((c as HTMLElement).style.width).toBe("");
+    expect((cols[0] as HTMLElement).style.width).toBe("160px");
+    // Cada columna de cifras tiene al menos 80 px y el ancho de su palabra más larga: nunca se aprieta ni se corta.
+    const anchos = Array.from(cols).slice(1).map((c) => parseInt((c as HTMLElement).style.width));
+    expect(anchos.every((a) => a >= 80)).toBe(true);
     expect(container.querySelector("table")).toHaveClass("table-fixed", "w-full");
   });
 

@@ -39,20 +39,23 @@ export type FilaDeTabla =
     };
 
 /**
- * Ancho mínimo de cada columna de cifras y de la primera, en píxeles (la tendencia va debajo de la cifra, como dibuja el diseño 32 · K
- * · 01, así que cada columna es angosta): las columnas se reparten el ancho de la tabla y, si no entran, la tabla se desplaza hacia el
- * costado con la columna del colportor o del período fija.
+ * Anchos mínimos, en píxeles. La tendencia va debajo de la cifra (diseño 32 · K · 01), así que cada columna es angosta; cada una
+ * tiene el ancho de su palabra más larga del encabezado (un encabezado no se corta a mitad de palabra, #207) y de sus cifras más
+ * largas (el monto). Con la lista de ciudades abierta, a 1440 px el panel mide unos 1074: las diez cifras entran sin desplazar; en
+ * pantallas más angostas la tabla se desplaza hacia el costado con la columna del colportor o del período fija.
  */
-const ANCHO_DE_CIFRA = 116;
-const ANCHO_MINIMO_PRIMERA_COLUMNA = 200;
-/**
- * La primera columna (colportor o período) se queda con una parte del ancho y las cifras se reparten el resto por igual (#188):
- * antes ella tomaba todo lo que sobraba y las cifras quedaban corridas a la derecha. Nunca menos que su mínimo con la tabla en su
- * ancho mínimo, aunque haya pocas columnas.
- */
-function parteDeLaPrimeraColumna(columnas: number): string {
-  const minimo = ANCHO_MINIMO_PRIMERA_COLUMNA + ANCHO_DE_CIFRA * columnas;
-  return `${Math.max(16, Math.ceil((ANCHO_MINIMO_PRIMERA_COLUMNA / minimo) * 100))}%`;
+const ANCHO_DE_LA_PRIMERA_COLUMNA = 160;
+const ANCHO_MINIMO_DE_CIFRA = 80;
+/** Lo que ocupa una letra mayúscula del encabezado (10 px, con su espaciado) y el aire a los lados de la columna. */
+const ANCHO_DE_LETRA_DEL_ENCABEZADO = 7.4;
+const AIRE_DE_LA_COLUMNA = 14;
+/** «$U 3.633.950» en la letra de las cifras. */
+const ANCHO_DEL_MONTO = 106;
+
+function anchoDeColumna({ clave, encabezado }: { clave: ColumnaDeReporte; encabezado: string }): number {
+  const palabraMasLarga = Math.max(...encabezado.split(" ").map((palabra) => palabra.length));
+  const delEncabezado = Math.ceil(palabraMasLarga * ANCHO_DE_LETRA_DEL_ENCABEZADO) + AIRE_DE_LA_COLUMNA;
+  return Math.max(ANCHO_MINIMO_DE_CIFRA, delEncabezado, clave === "monto" ? ANCHO_DEL_MONTO : 0);
 }
 /** Alto mínimo del cuerpo de la tabla: el encabezado y cinco filas. Con las tarjetas arriba, el panel desplaza antes de comerle lugar. */
 const ALTO_MINIMO_DE_LA_TABLA = "min-h-[250px]";
@@ -87,6 +90,7 @@ export function TablaDeReporte({
   pie?: string | null;
   mensajeVacio: string;
 }) {
+  const anchos = columnas.map(anchoDeColumna);
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-tarjeta border border-borde bg-superficie", ALTO_MINIMO_DE_LA_TABLA)}>
       {/* Con el desplazamiento horizontal el área tiene que poder alcanzarse con el teclado y decir qué es. */}
@@ -99,12 +103,12 @@ export function TablaDeReporte({
         <table
           aria-label={descripcion}
           className="w-full table-fixed border-collapse"
-          style={{ minWidth: ANCHO_MINIMO_PRIMERA_COLUMNA + ANCHO_DE_CIFRA * columnas.length }}
+          style={{ minWidth: ANCHO_DE_LA_PRIMERA_COLUMNA + anchos.reduce((suma, ancho) => suma + ancho, 0) }}
         >
           <colgroup>
-            <col style={{ width: parteDeLaPrimeraColumna(columnas.length) }} />
-            {columnas.map((columna) => (
-              <col key={columna.clave} />
+            <col style={{ width: ANCHO_DE_LA_PRIMERA_COLUMNA }} />
+            {columnas.map((columna, i) => (
+              <col key={columna.clave} style={{ width: anchos[i] }} />
             ))}
           </colgroup>
           <thead className="sticky top-0 z-10 bg-superficie-suave">
