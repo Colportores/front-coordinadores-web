@@ -402,6 +402,8 @@ function aCasa(fila: Objeto): CasaDeCiudad {
     tipo: tipo as TipoDeCasa,
     estado,
     ultimoCambio: cadenaONula(rpc, fila, "ultimo_cambio"),
+    // 0224: la última visita (no el último cambio de estado). Una base sin la columna no la trae: la tarjeta no escribe la línea.
+    ultimaVisita: cadenaONula(rpc, fila, "ultima_visita"),
     // La base informa una sola zona (la primera por nombre si se superponen); sin zona, la casa no está en ninguna.
     zonaIds: zonaId === null ? [] : [zonaId],
     direccion: direccionDe(rpc, fila),

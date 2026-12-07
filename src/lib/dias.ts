@@ -65,3 +65,8 @@ export function hace(dias: number): string {
   if (dias === 1) return "ayer";
   return `hace ${dias} días`;
 }
+
+/** El primer día del mes de un día `AAAA-MM-DD`: la clave de los períodos mensuales. */
+export function primeroDelMes(dia: string): string {
+  return `${dia.slice(0, 8)}01`;
+}

@@ -1,4 +1,4 @@
-import type { CiudadHoras, ColportorHoras, DatosHoras, Fecha, VentasDelDia } from "@/datos/reportes/contrato";
+import type { CiudadHoras, ColportorHoras, DatosHoras, EmbudoDelPeriodo, Fecha, VentasDelDia } from "@/datos/reportes/contrato";
 import { diaDeSemana, sumarDias } from "@/datos/reportes/fechas";
 
 /** Datos chicos y a mano para los tests de la vista 32: cada cifra se puede calcular de cabeza. */
@@ -147,5 +147,47 @@ export function conAcompanamientos(base: DatosHoras = datosDePrueba()): DatosHor
         acompaniadasPorDia: { ...c.acompaniadasPorDia, ...Object.fromEntries((dias[c.id] ?? []).map((d) => [d, 1])) },
       })),
     })),
+  };
+}
+
+/**
+ * Las columnas de la tabla de antes de las cifras del embudo (vista 32 · K): con ellas se escribieron los tests de HU-REP-001 y
+ * HU-REP-002. Es lo que ve quien eligió exactamente estas columnas (el % por cobrar solo si el panel lo muestra).
+ */
+export const COLUMNAS_ANTERIORES = ["horas", "presentaciones", "ventas", "monto", "porCobrar"] as const;
+
+/** Las props de `ReporteHoras` de quien eligió `COLUMNAS_ANTERIORES`: la tabla de antes, con los gráficos de todos. */
+export const VISTA_ANTERIOR = { preferencias: { columnas: [...COLUMNAS_ANTERIORES], graficos: null, mostrarPromedio: false } };
+
+export const embudo = (visitas: number, casas: number, rechazadas: number, noContestan: number, bonificables: number): EmbudoDelPeriodo => ({
+  visitas,
+  casas,
+  rechazadas,
+  noContestan,
+  bonificables,
+});
+
+/**
+ * Dos colportores de Rivera con las cifras del embudo (vista 32 · K), campaña desde el lunes 05/10 hasta hoy, miércoles 21/10:
+ *   Ana  S1: 60 visitas, 40 casas (10 rechazos, 8 no contesta), 5 bonificables · S2: 66, 50 (20, 10), 6 · S3 (en curso): 20, 15 (3, 3), 2.
+ *   Beto S1: 30 visitas, 20 casas (2, 4), 2 bonificables · S2 y S3: trabajó y no hubo visitas (ceros).
+ */
+export function datosDePruebaConEmbudo(): DatosHoras {
+  const ana: ColportorHoras = {
+    ...colportor("ana", "Ana Silva", horasConstantes("2026-10-05", "2026-10-21", 6)),
+    embudoPorDia: { "2026-10-20": embudo(10, 8, 2, 1, 1), "2026-10-21": embudo(10, 7, 1, 2, 1) },
+    embudoPorSemana: { "2026-10-05": embudo(60, 40, 10, 8, 5), "2026-10-12": embudo(66, 50, 20, 10, 6), "2026-10-19": embudo(20, 15, 3, 3, 2) },
+    embudoPorMes: { "2026-10-01": embudo(146, 105, 33, 21, 13) },
+  };
+  const beto: ColportorHoras = {
+    ...colportor("beto", "Beto Techera", horasConstantes("2026-10-05", "2026-10-21", 8)),
+    embudoPorSemana: { "2026-10-05": embudo(30, 20, 2, 4, 2), "2026-10-12": embudo(0, 0, 0, 0, 0), "2026-10-19": embudo(0, 0, 0, 0, 0) },
+    embudoPorMes: { "2026-10-01": embudo(30, 20, 2, 4, 2) },
+  };
+  return {
+    inicioCampania: "2026-10-05",
+    finCampania: null,
+    hoy: "2026-10-21",
+    ciudades: [{ id: "rivera", nombre: "Rivera", departamento: "Rivera", colportores: [ana, beto] }],
   };
 }

@@ -20,6 +20,8 @@ export const PAGINAS_SIN_LOCAL = Object.freeze({
   "src/app/acceso/page.tsx": "el sitio de prueba no tiene login: muestra un mensaje fijo y manda al inicio",
   "src/app/acceso/olvide/page.tsx": "el sitio de prueba no tiene cuentas ni correos que recuperar: muestra el mismo mensaje fijo",
   "src/app/acceso/nueva-contrasena/page.tsx": "el sitio de prueba no tiene cuentas ni correos que recuperar: muestra el mismo mensaje fijo",
+  "src/app/terminos/page.tsx": "el sitio de prueba no tiene cuentas que acepten los Términos: muestra el mismo mensaje fijo",
+  "src/app/terminos/salir/page.tsx": "el sitio de prueba no tiene sesión que cerrar: muestra el mismo mensaje fijo",
 });
 
 const CONDICION = 'process.env.NEXT_PUBLIC_DEPLOY_PAGES === "1"';

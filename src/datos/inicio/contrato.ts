@@ -35,6 +35,22 @@ export interface ColportorDelDia {
    * Es solo visual: sin umbral ni alerta.
    */
   ultimoPushAt: string | null;
+  /**
+   * Cuándo empezó su jornada abierta (ISO 8601; `jornada_desde` de `tablero_de_inicio()`, 0224, backend-supabase#355): la hora del «En jornada ·
+   * desde 08:40» de su ficha. `null` o ausente si no tiene una jornada abierta o la base todavía no trae el dato.
+   */
+  jornadaDesde?: string | null;
+}
+
+/**
+ * La meta de libros de una ciudad o de la campaña y lo que lleva vendido (HU-CAM-008, regla V2 «Meta ciudad»): la suma de
+ * las metas de los colportores que tienen meta y los libros bonificables que vendieron desde que empezó la campaña, hasta
+ * el fin del día que se mira. El porcentaje lo calcula el panel (`porcentajeDeMeta`) y puede pasar de 100.
+ */
+export interface AvanceDeMeta {
+  /** Mayor que cero: sin meta no hay barra (la base manda `null`). */
+  metaLibros: number;
+  avanceLibros: number;
 }
 
 export interface CiudadDelDia {
@@ -43,6 +59,8 @@ export interface CiudadDelDia {
   nombre: string;
   /** `null` mientras la ciudad no tiene departamento cargado. */
   departamento: string | null;
+  /** `null` (o ausente) si ningún colportor de la ciudad tiene meta: la barra «N % de la meta» no se muestra. */
+  meta?: AvanceDeMeta | null;
   /** Ordenados por apellido y nombre. */
   colportores: ColportorDelDia[];
 }
@@ -57,6 +75,8 @@ export interface ColportorSinZona {
   /** Cuándo se inscribió (ISO 8601). */
   inscriptoAt: string;
   ultimoPushAt: string | null;
+  /** Ver `ColportorDelDia.jornadaDesde`. */
+  jornadaDesde?: string | null;
 }
 
 /**
@@ -106,6 +126,8 @@ export interface TableroDelDia {
   calculadoA: string;
   /** Una por cada ciudad viva de la campaña, aunque no tenga colportores. Por nombre. */
   ciudades: CiudadDelDia[];
+  /** La meta de toda la campaña (la suma de sus ciudades); `null` (o ausente) si nadie tiene meta. */
+  meta?: AvanceDeMeta | null;
   sinZona: ColportorSinZona[];
   pendientes: PendienteDeAccion[];
 }

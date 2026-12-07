@@ -495,7 +495,7 @@ describe("lo que no llegó: la decisión (decidir_lo_que_no_llego)", () => {
     const casos: Array<[string, string, RegExp]> = [
       ["PE006", "Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está. Recargá la bandeja.", /^Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está\. Recargá la bandeja\.$/],
       ["PE007", "", /^A este pedido no le falta nada: llegó todo lo autorizado\. Recargá la lista/],
-      ["PE009", "", /^Ya se descontó lo que no llegó de este pedido y no se cambia\. Si llegó después, avisale a un administrador\.$/],
+      ["PE009", "", /^Ya se descontó lo que no llegó de este pedido y no se cambia\. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda\.$/],
       ["PE001", "", /^El pedido no existe o no es de un colportor de tus campañas/],
       ["42501", "No podés decidir este pedido: no es de una campaña tuya que siga abierta.", /^No podés decidir este pedido: no es de una campaña tuya que siga abierta\.$/],
       ["42501", "permission denied for function decidir_lo_que_no_llego", /^Solo el coordinador de la campaña o un administrador puede decidir/],

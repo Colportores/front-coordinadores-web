@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { crearFuenteReportesRpc } from "@/datos/reportes/rpc";
 import type { ClienteRpc } from "@/datos/supabase/cliente";
 
+import { VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 /** QA del PR #171 (issue #167): lo que el coordinador ve en Reportes con las filas reales de las dos RPC (antes: «—»). */
@@ -92,7 +93,7 @@ async function datosReales() {
 
 describe("QA #167 · Reportes con datos de las RPC", () => {
   it("la fila del colportor muestra presentaciones, ventas y monto en $U (no «—») y no hay % por cobrar", async () => {
-    render(<ReporteHoras datos={await datosReales()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={await datosReales()} />);
 
     const tabla = screen.getByRole("table");
     const fila = within(tabla)
@@ -108,7 +109,7 @@ describe("QA #167 · Reportes con datos de las RPC", () => {
   // Decisión del agente de decisiones (10/11, mapa §2, P1): Semanas rotula la semana completa y avisa de la que está en curso.
   it("QA #167: Semanas dice «última semana completa» y avisa que la semana en curso se compara cuando termine (decisión P1)", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={await datosReales()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={await datosReales()} />);
     await user.click(screen.getByRole("button", { name: "Semanas" }));
 
     expect(screen.getByText(/S\d+ · última semana completa/)).toBeInTheDocument();

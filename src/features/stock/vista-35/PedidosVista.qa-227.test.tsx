@@ -134,7 +134,8 @@ describe("QA #227 · lo que ya viene decidido de la base", () => {
   it("EN_ESPERA: «Esperando 2» en la fila, sin botones, la deuda como estaba y la fecha en el día de Montevideo", async () => {
     const datos = con210({ decisionDeLaDiferencia: { decision: "EN_ESPERA", decididaEn: "2026-12-01T02:30:00Z" } });
     await abrir210(datos);
-    expect(within(bloque()).queryByRole("button")).not.toBeInTheDocument();
+    // Solo queda «Descontar» (#241, «Esperar fijo»): ya no se ofrece «Esperar».
+    expect(within(bloque()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Descontar lo que no llegó"]);
     expect(within(bloque()).getByText(/Dejaste el pedido esperando lo que falta por llegar \(2 unidades\) el 30\/11\. La deuda de Martín sigue como estaba\./)).toBeInTheDocument();
     expect(fila("#210")).toHaveAccessibleName(/Esperando 2/);
     expect(screen.getByText("$U 16.900")).toBeInTheDocument();

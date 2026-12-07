@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 
 import type { DatosEquipoPorCiudad, FuenteDatosEquipo } from "@/datos/equipo";
+import type { FuenteDatosFicha } from "@/datos/equipo/ficha/contrato";
 
 import type { AccionesEquipo } from "./acciones";
 import { EquipoVista } from "./EquipoVista";
@@ -13,6 +14,11 @@ import { EquipoVista } from "./EquipoVista";
  * chunk aparte, que el navegador baja solo cuando se abren las jornadas o se registra un acompañamiento.
  */
 let simulada: Promise<FuenteDatosEquipo> | undefined;
+let fichaSimulada: Promise<FuenteDatosFicha> | undefined;
+function simuladaDeLaFicha(): Promise<FuenteDatosFicha> {
+  fichaSimulada ??= import("@/datos/equipo/ficha/simulado").then((m) => m.fuenteFichaSimulada);
+  return fichaSimulada;
+}
 function fuenteSimulada(): Promise<FuenteDatosEquipo> {
   simulada ??= import("@/datos/equipo/simulado").then((m) => m.fuenteEquipoSimulada);
   return simulada;
@@ -37,6 +43,11 @@ export function EquipoVistaLocal({ datos }: { datos: DatosEquipoPorCiudad }) {
         if (!fuente.quitarDeCampania) return { ok: false, mensaje: "Todavía no se puede quitar a alguien de la campaña desde el panel." };
         return fuente.quitarDeCampania(datos.campaniaId, colportorId);
       },
+      quitadosDeLaCampania: async () => {
+        const fuente = await fuenteSimulada();
+        return fuente.quitadosDeLaCampania ? fuente.quitadosDeLaCampania(datos.campaniaId) : { ok: false, causa: "error" };
+      },
+      obtenerFicha: async (colportor) => ({ ok: true, ficha: await (await simuladaDeLaFicha()).obtenerFicha(colportor) }),
     }),
     [datos.campaniaId],
   );

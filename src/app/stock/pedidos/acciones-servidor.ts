@@ -70,6 +70,13 @@ export function crearAccionesPedidos(): AccionesPedidos {
       if (!eliminar) throw new Error("La fuente no puede eliminar borradores.");
       return eliminar(id);
     },
+    async releerPedido(pedidoId) {
+      "use server";
+      const releer = conectadas().releerPedido;
+      if (!releer) throw new Error("La fuente no puede volver a leer un pedido.");
+      // Del navegador solo pasa el id del pedido.
+      return releer(typeof pedidoId === "string" ? pedidoId : "");
+    },
     async editarLimite(limite, campaniaId) {
       "use server";
       const editar = conectadas().editarLimite;

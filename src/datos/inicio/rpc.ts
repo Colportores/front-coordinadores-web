@@ -1,4 +1,5 @@
 import type {
+  AvanceDeMeta,
   CiudadDelDia,
   ColportorDelDia,
   ColportorSinZona,
@@ -80,6 +81,8 @@ function aColportor(fila: Objeto): ColportorDelDia {
     ventas: numero(RPC, fila, "ventas"),
     montoCentavos: numero(RPC, fila, "monto_total"),
     ultimoPushAt: cadenaONula(RPC, fila, "ultimo_push_at"),
+    // 0224: sin la clave (una base anterior) no hay hora que decir.
+    jornadaDesde: cadenaONula(RPC, fila, "jornada_desde"),
   };
 }
 
@@ -91,7 +94,28 @@ function aSinZona(fila: Objeto): ColportorSinZona {
     deBaja: booleano(RPC, fila, "inscripcion_de_baja"),
     inscriptoAt: cadena(RPC, fila, "inscripto_at"),
     ultimoPushAt: cadenaONula(RPC, fila, "ultimo_push_at"),
+    jornadaDesde: cadenaONula(RPC, fila, "jornada_desde"),
   };
+}
+
+function numeroONulo(fila: Objeto, campo: string): number | null {
+  const valor = fila[campo];
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor !== "number" || !Number.isFinite(valor)) throw new RespuestaInesperada(RPC, `\`${campo}\` no es un número ni null`);
+  return valor;
+}
+
+/**
+ * `meta_libros` y `avance_libros` de `total` o de una ciudad (migración 0220, backend-supabase#145). Sin meta (la base manda
+ * `null`, o una base sin la 0220 no trae las claves) no hay barra. Una meta que no es mayor que cero no es una meta (la base
+ * ya no la cuenta), y sin el avance no hay porcentaje que decir: en los dos casos tampoco hay barra, en vez de un 0 o un
+ * «Infinity %».
+ */
+function metaDe(fila: Objeto): AvanceDeMeta | null {
+  const metaLibros = numeroONulo(fila, "meta_libros");
+  const avanceLibros = numeroONulo(fila, "avance_libros");
+  if (metaLibros === null || avanceLibros === null || metaLibros <= 0) return null;
+  return { metaLibros, avanceLibros };
 }
 
 /** La campaña se terminó o se dio de baja entre una llamada y la siguiente. */
@@ -160,6 +184,7 @@ export function crearFuenteInicioRpc(
         id,
         nombre: cadena(RPC, fila, "nombre"),
         departamento: porCiudad.get(id) ?? null,
+        meta: metaDe(fila),
         colportores: listaDeObjetos(RPC, fila, "colportores").map(aColportor),
       };
     });
@@ -176,6 +201,7 @@ export function crearFuenteInicioRpc(
       esHoy: booleano(RPC, tablero, "es_hoy"),
       calculadoA: cadena(RPC, tablero, "calculado_a"),
       ciudades,
+      meta: tablero.total == null ? null : metaDe(objeto(RPC, tablero.total)),
       sinZona: listaDeObjetos(RPC, tablero, "sin_zona").map(aSinZona),
       pendientes: [],
     };

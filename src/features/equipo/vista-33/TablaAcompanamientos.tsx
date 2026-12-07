@@ -23,6 +23,7 @@ import {
   type AmbitoResuelto,
   type Semana,
 } from "./modelo";
+import { NombreDelColportor, type AlAbrirFicha } from "./NombreDelColportor";
 import { RegistrarAcompanamiento, type AcompanamientoRegistrado } from "./RegistrarAcompanamiento";
 import { CabeceraDeGrupo, CLASE_BOTON_SECUNDARIO } from "./TablaZonas";
 
@@ -139,6 +140,7 @@ export function TablaAcompanamientos({
   alAbrirRegistro,
   alCerrarRegistro,
   alRegistrar,
+  alAbrirFicha,
 }: {
   resuelto: AmbitoResuelto;
   datos: DatosEquipoPorCiudad;
@@ -149,6 +151,7 @@ export function TablaAcompanamientos({
   alAbrirRegistro: (colportorId: string) => void;
   alCerrarRegistro: () => void;
   alRegistrar: (colportorId: string, registrado: AcompanamientoRegistrado) => void;
+  alAbrirFicha?: AlAbrirFicha;
 }) {
   const semanas = semanasDeLaCampania(datos.campaniaInicio, datos.campaniaFin, datos.hoy);
   const aunNoEmpezo = diasEntre(datos.hoy, datos.campaniaInicio) > 0;
@@ -203,7 +206,7 @@ export function TablaAcompanamientos({
                 <Fragment key={c.id}>
                   <tr className={cn("min-h-12 border-b border-borde-suave text-cuerpo", historialAbierto && "bg-marca-clara/40")}>
                     <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
-                      <span className="block wrap-anywhere">{c.nombre}</span>
+                      <NombreDelColportor id={c.id} nombre={c.nombre} alAbrirFicha={alAbrirFicha} />
                       {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
                     </th>
                     <td className="px-2 py-2.5 align-middle wrap-anywhere">

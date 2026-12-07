@@ -92,16 +92,22 @@ const decidida = (extra: Record<string, unknown> = {}) => [
   { pedido_id: PEDIDO, estado: "RECIBIDO", faltante_decision: "DESCONTAR", monto_faltante: 42_000, monto_descontado: 42_000, decidido_en: "2026-11-27T15:00:00+00:00", ya_estaba: false, ...extra },
 ];
 
-async function montar(decidir: Respuesta = decidida(), pedido: Record<string, unknown> = {}, lineas: unknown = lineasRecibidas) {
+async function montar(decidir: Respuesta = decidida(), pedido: Record<string, unknown> = {}, lineas: unknown = lineasRecibidas, despues?: Record<string, unknown>) {
+  // `despues`: lo que trae la base cuando se vuelve a leer el pedido después de que `decidir_lo_que_no_llego` la rechazó.
+  let rechazada = false;
   const { cliente, llamarRpc } = clienteCon({
     campanias_del_coordinador: [{ id: CAMPANIA, nombre: "Primavera 2026", tipo: "VERANO", fecha_inicio: "2026-09-01", fecha_fin: "2026-12-31" }],
     ciudades_de_campania: [{ campania_ciudad_id: "x1", ciudad_id: RIVERA, nombre: "Rivera", departamento: "Rivera", lat_centro: 0, lon_centro: 0, zoom_inicial: 12, cantidad_zonas: 2 }],
-    pedidos_de_campania: [filaRecibida(pedido)],
+    pedidos_de_campania: () => [filaRecibida(rechazada && despues ? { ...pedido, ...despues } : pedido)],
     pedido_lineas: lineas,
     pedido_contexto: [contexto],
     transferencias_de_campania: [],
     transferencia_lineas: [],
-    decidir_lo_que_no_llego: decidir,
+    decidir_lo_que_no_llego: (argumentos: Record<string, unknown>) => {
+      const valor = typeof decidir === "function" ? (decidir as (a: Record<string, unknown>) => unknown)(argumentos) : decidir;
+      if (valor instanceof Error) rechazada = true;
+      return valor;
+    },
   });
   const datos = (await crearFuentePedidosRpc(cliente).obtenerPedidos()) as DatosDePedidos;
   const acciones = crearAccionesPedidosRpc(cliente);
@@ -177,16 +183,18 @@ describe("lo que no llegó con datos de la base (#229)", () => {
     expect(screen.getByText("$U 18.400")).toBeInTheDocument();
   });
 
-  it("si la base rechaza (ya se descontó), dice qué pasó y qué hacer y los botones siguen disponibles", async () => {
+  it("si la base rechaza (ya se descontó), dice qué pasó, cierra la confirmación y deja el pedido como lo trae la base al volver a leerlo (#241)", async () => {
     await montar(new ErrorSupabase("", 400, "PE009"));
     await abrir();
     await tocar(descontar());
     await tocar(confirmar());
 
     const aviso = screen.getByRole("alert");
-    expect(aviso).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, avisale a un administrador.");
+    expect(aviso).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda.");
     expect(aviso).not.toHaveTextContent("Sigue sin decidir");
-    expect(confirmar()).not.toHaveAttribute("aria-disabled", "true");
+    expect(aviso).not.toHaveTextContent("Recargá la lista");
+    expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
+    expect(descontar()).not.toHaveAttribute("aria-disabled", "true");
     expect(hayTrabajoPendiente()).toBe(false);
   });
 
@@ -208,14 +216,90 @@ describe("lo que no llegó con datos de la base (#229)", () => {
     expect(within(bloque()).getByText(/Descontaste \$U 420/)).toBeInTheDocument();
   });
 
-  it("un pedido que la base ya trae decidido no vuelve a ofrecer nada: «descontado» o «esperando»", async () => {
+  it("un pedido que la base ya trae esperando solo ofrece descontar (#241); uno descontado no ofrece nada", async () => {
     await montar(decidida(), { faltante_decision: "ESPERAR" });
     await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
     expect(fila()).toHaveAccessibleName(/Recibido, Esperando 3$/);
     await tocar(fila());
-    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Descontar lo que no llegó/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Esperar lo que falta/ })).not.toBeInTheDocument();
     expect(within(bloque()).getByText(/Dejaste el pedido esperando lo que falta por llegar \(3 unidades\)/)).toBeInTheDocument();
+  });
+
+  it("un pedido que la base ya trae descontado no ofrece nada, y la recarga después de que otra coordinadora descontó lo muestra así", async () => {
+    await montar(decidida(), { faltante_decision: "DESCONTAR", monto_descontado: 42_000 });
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    expect(fila().getAttribute("aria-label")).not.toMatch(/Faltan|Esperando/);
+    await tocar(fila());
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Esperar lo que falta/ })).not.toBeInTheDocument();
+    expect(within(bloque()).getByText(/Descontaste \$U 420 de la deuda de Lucía\. Quedó en el registro\./)).toBeInTheDocument();
+  });
+
+  it("esperando y con una parte llegada (#241): descontar manda DESCONTAR y baja la deuda solo por lo que seguía faltando, lo que dice la base", async () => {
+    // «Vida Feliz»: faltaban 3 ($U 420) y 1 llegó mientras esperaba; sigue faltando 2 ($U 280).
+    const conUnaTarde = lineasRecibidas.map((l) => (l.producto_id === PRODUCTO_B ? { ...l, cantidad_recibida_tarde: 1 } : l));
+    const { llamarRpc } = await montar(decidida({ faltante_decision: "DESCONTAR", monto_descontado: 28_000 }), { faltante_decision: "ESPERAR", monto_llegado_tarde: 14_000 }, conUnaTarde);
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    expect(fila()).toHaveAccessibleName(/Recibido, Esperando 2$/);
+    await tocar(fila());
+    await tocar(descontar());
+    expect(within(screen.getByRole("region", { name: "Lo que llegó tarde" })).getByText(/baja de \$U 18\.400 a \$U 18\.120: se descuenta solo lo que sigue faltando \(2 unidades\)/)).toBeInTheDocument();
+    await tocar(confirmar());
+    expect(llamarRpc).toHaveBeenCalledWith("decidir_lo_que_no_llego", { p_pedido_id: PEDIDO, p_decision: "DESCONTAR" });
+    expect(screen.getByRole("status")).toHaveTextContent("Descontaste $U 280 de la deuda de Lucía por lo que no llegó del pedido #231. Quedó en el registro.");
+    expect(screen.getByText("$U 18.120")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+  });
+
+  it("descontada con una parte llegada antes de descontar y `monto_devuelto` null, al recargar dice lo que se descontó y que nada volvió a la deuda (#241)", async () => {
+    // «Vida Feliz»: faltaban 3 ($U 420), 1 llegó antes y se descontaron los 2 que seguían faltando ($U 280). La base deja `monto_devuelto` en null.
+    const conUnaTarde = lineasRecibidas.map((l) => (l.producto_id === PRODUCTO_B ? { ...l, cantidad_recibida_tarde: 1, recibido_tarde_en: "2026-11-27T12:00:00+00:00" } : l));
+    await montar(decidida(), { faltante_decision: "DESCONTAR", monto_descontado: 28_000, monto_llegado_tarde: 14_000, monto_devuelto: null }, conUnaTarde);
+    await tocar(screen.getByRole("tab", { name: /^Recibidos/ }));
+    await tocar(fila());
+    const texto = screen.getByRole("region", { name: "Lo que llegó tarde" }).textContent ?? "";
+    expect(texto).toContain("Descontaste $U 280 de la deuda de Lucía: solo lo que seguía faltando. Lo que llegó antes de descontar ($U 140) no se descontó. Quedó en el registro.");
+    expect(texto).not.toMatch(/volvió a subir|\$U 420 sigue|descuento de \$U 420/);
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+  });
+
+  it("esperando, si la base dice PE009 (otra coordinadora ya descontó), se cierra la confirmación y se vuelve a leer el pedido: se ve descontado", async () => {
+    const { llamarRpc } = await montar(
+      () => new ErrorSupabase("Ya se descontó lo que no llegó de este pedido y no se cambia.", 400, "PE009"),
+      { faltante_decision: "ESPERAR" },
+      lineasRecibidas,
+      { faltante_decision: "DESCONTAR", monto_descontado: 42_000 },
+    );
+    await abrir();
+    expect(fila()).toHaveAccessibleName(/Esperando 3$/);
+    await tocar(descontar());
+    await tocar(confirmar());
+    expect(llamarRpc.mock.calls.filter(([nombre]) => nombre === "decidir_lo_que_no_llego")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Recargá la lista");
+    expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Descontar lo que no llegó/ })).not.toBeInTheDocument();
+    expect(within(bloque()).getByText(/Descontaste \$U 420 de la deuda de Lucía\. Quedó en el registro\./)).toBeInTheDocument();
+    expect(fila().getAttribute("aria-label")).not.toMatch(/Esperando|Faltan/);
+    expect(hayTrabajoPendiente()).toBe(false);
+  });
+
+  it("si al volver a leer el pedido la base falla, el aviso pide recargar la lista y no se ofrece la confirmación otra vez", async () => {
+    let leyendo = 0;
+    const { llamarRpc } = await montar(() => new ErrorSupabase("Ya se descontó lo que no llegó de este pedido y no se cambia.", 400, "PE009"), { faltante_decision: "ESPERAR" });
+    await abrir();
+    await tocar(descontar());
+    llamarRpc.mockImplementation(async (nombre) => {
+      leyendo += 1;
+      if (nombre === "decidir_lo_que_no_llego") throw new ErrorSupabase("Ya se descontó lo que no llegó de este pedido y no se cambia.", 400, "PE009");
+      throw new ErrorSupabase("sin red", 0);
+    });
+    await tocar(confirmar());
+    expect(leyendo).toBeGreaterThan(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ya se descontó lo que no llegó de este pedido y no se cambia. Recargá la lista para verlo.");
+    expect(screen.queryByRole("button", { name: "Sí, descontar" })).not.toBeInTheDocument();
+    expect(hayTrabajoPendiente()).toBe(false);
   });
 
   it("un recibido completo, o cuyas líneas la base todavía no contó, no se marca ni afirma nada", async () => {

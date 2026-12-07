@@ -95,6 +95,13 @@ export interface ColportorDeEquipo {
    * «<nombre> eliminó su cuenta». «Quitar de la campaña» sigue disponible. Ausente o `null`: la cuenta está viva.
    */
   cuentaDadaDeBaja?: BajaDeCuenta | null;
+  /**
+   * Se lo quitó de la campaña (`quitar_de_campania`, HU-CAM-005; `inscripciones_dadas_de_baja_de_la_campania()`, 0224, backend-supabase#355):
+   * solo está en `DatosEquipoPorCiudad.quitados`, nunca en `colportores`. Su ficha es de solo lectura («del 01/09 al 13/10») y la fila no
+   * ofrece zona ni «Quitar de la campaña». `alta` es el comienzo de su última etapa en la campaña y `baja` el día en que se lo quitó
+   * (`AAAA-MM-DD`). Ausente o `null`: sigue en la campaña.
+   */
+  quitadoDeLaCampania?: { alta: string; baja: string } | null;
   zonaActual: ZonaActualDeColportor | null;
   /** Del más viejo al más nuevo. */
   zonasAnteriores: ZonaAnterior[];
@@ -187,6 +194,14 @@ export type ResultadoBeca =
  */
 export type ResultadoQuitarDeCampania = { ok: true; yaEstaba?: boolean } | { ok: false; mensaje: string; sesionVencida?: true };
 
+/**
+ * Respuesta a releer a quienes se quitó de la campaña (el «Reintentar» del filtro «Dados de baja», 0224): la lista, o por qué no se pudo
+ * (`sin-conexion`: se puede probar de nuevo; `sesion-vencida`: hay que volver a entrar; `error`: la base no la tiene o la rechazó).
+ */
+export type ResultadoQuitados =
+  | { ok: true; quitados: ColportorDeEquipo[] }
+  | { ok: false; causa: "sin-conexion" | "sesion-vencida" | "error" };
+
 /** Los datos de la vista 33 de la campaña del coordinador. */
 export interface DatosEquipoPorCiudad {
   campaniaId: string;
@@ -205,6 +220,16 @@ export interface DatosEquipoPorCiudad {
   ciudades: CiudadDeEquipo[];
   /** Los de la lista de la campaña, con zona o sin ella. */
   colportores: ColportorDeEquipo[];
+  /**
+   * A quienes se quitó de la campaña (0224): solo los muestra el filtro «Dados de baja» (con su ficha de solo lectura). Ausente: la fuente
+   * no sabe leerlos (la base todavía no tiene `inscripciones_dadas_de_baja_de_la_campania()`) y el filtro muestra solo las cuentas dadas de baja.
+   */
+  quitados?: ColportorDeEquipo[];
+  /**
+   * La fuente intentó leer a los quitados y falló (no es que la base no tenga la función): Equipo carga igual y solo el filtro «Dados de
+   * baja» avisa «No pudimos leer a quienes se quitó de la campaña» con «Reintentar». Ausente o `false`: se leyeron o la base no los tiene.
+   */
+  quitadosNoLeidos?: boolean;
   /**
    * Personas que pidieron entrar a la campaña y esperan una respuesta. Siempre 0 hasta que exista el flujo «Unirse a una
    * campaña» (HU-CAM-009, después del 20/11): con 0 la franja «SOLICITUD» no aparece.
@@ -388,6 +413,8 @@ export interface FuenteDatosEquipo {
    * marca `sePuedeQuitar` en sus datos (la de las RPC espera `quitar_de_campania()`, backend-supabase#273).
    */
   quitarDeCampania?(campaniaId: string, colportorId: string): Promise<ResultadoQuitarDeCampania>;
+  /** Vuelve a leer a quienes se quitó de la campaña (el «Reintentar» del filtro «Dados de baja»). Una falla vuelve como `ok: false`. */
+  quitadosDeLaCampania?(campaniaId: string): Promise<ResultadoQuitados>;
   /** `null`: el coordinador no tiene una campaña en curso ni por empezar a la que añadir colportores. */
   obtenerAnadirColportor(): Promise<DatosAnadirColportor | null>;
   /**

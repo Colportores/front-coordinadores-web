@@ -5,6 +5,7 @@
  * región: nunca datos de clientes.
  */
 
+import type { PreferenciasDeReporte } from "@/datos/reportes/preferencias";
 import type { BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 
 /** Venta agregada de la región en una semana de la campaña. */
@@ -70,6 +71,26 @@ export interface VentasDelDia {
 }
 
 /**
+ * Las cifras del embudo de un colportor en un período (un día, una semana o un mes): visitas, casas, rechazos, «no contesta» y
+ * libros bonificables (vista 32 · K, HU-REP-002, backend-supabase 0215). Solo cuentas: ni quién ni dónde.
+ *
+ * Las casas y los dos porcentajes **no se arman sumando días** (una casa visitada dos días cuenta una vez, y cada casa cuenta
+ * por su última visita del período), así que la base los calcula por período y el panel los pide por día, por semana y por mes.
+ */
+export interface EmbudoDelPeriodo {
+  /** Visitas del período, sin las de cobro. Se suman entre días. */
+  visitas: number;
+  /** Casas distintas visitadas en el período. */
+  casas: number;
+  /** Casas cuya última visita del período fue un rechazo (de ahí sale el % de rechazo: `rechazadas / casas`). */
+  rechazadas: number;
+  /** Casas cuya última visita del período fue «no contestó» (de ahí sale el % de «no contesta»: `noContestan / casas`). */
+  noContestan: number;
+  /** Libros bonificables vendidos en el período. Se suman entre días. */
+  bonificables: number;
+}
+
+/**
  * Un colportor de la campaña con sus horas y sus ventas por día (vista 32, HU-REP-001 y HU-REP-002).
  * Solo el nombre: ni correo, ni clientes, ni ubicaciones, ni la hora de inicio y fin de cada jornada.
  */
@@ -94,6 +115,14 @@ export interface ColportorHoras {
    * datos (no se pudo sincronizar), no un día de 0 ventas: se muestra con guion y no lleva tendencia.
    */
   ventasPorDia: Readonly<Record<Fecha, VentasDelDia>>;
+  /**
+   * El embudo (visitas, casas, % de rechazo y de «no contesta», bonificables) de cada día, semana (clave: su lunes) y mes (clave:
+   * su día 1) con datos. Lo que la fuente no sabe (una base sin 0215) queda ausente: el panel muestra «—». Un período en el que
+   * el colportor trabajó y no hubo visitas figura con ceros (sus porcentajes salen «—»: sin casas no hay porcentaje).
+   */
+  embudoPorDia?: Readonly<Record<Fecha, EmbudoDelPeriodo>>;
+  embudoPorSemana?: Readonly<Record<Fecha, EmbudoDelPeriodo>>;
+  embudoPorMes?: Readonly<Record<Fecha, EmbudoDelPeriodo>>;
   /**
    * Su último día con datos, solo si dejó de llegar información y hace falta avisarlo: el panel escribe «sin datos
    * desde el 17/10». Cuándo corresponde avisar lo decide la fuente; el panel solo lo muestra.
@@ -127,8 +156,24 @@ export interface DatosHoras {
   ciudades: CiudadHoras[];
 }
 
+/** Qué pasó al guardar cómo ve Reportes un coordinador (vista 32 · K · 08 y 10). */
+export type ResultadoDeGuardado =
+  | { ok: true; preferencias: PreferenciasDeReporte }
+  /** `sin-conexion`: no hubo con quién hablar; `rechazado`: la base dijo que no (con su texto, ya escrito para la persona). */
+  | { ok: false; causa: "sin-conexion" | "rechazado"; mensaje?: string };
+
+/** Lo que la vista llama para guardar cómo ve Reportes un coordinador. Un throw cuenta como sin conexión (el pedido ni llegó al servidor). */
+export type GuardarPreferencias = (preferencias: PreferenciasDeReporte) => Promise<ResultadoDeGuardado>;
+
 export interface FuenteDatosReportes {
   obtenerReportes(): Promise<DatosReportes>;
+  /**
+   * Cómo ve Reportes quien llama (`preferencias_de_reporte()`, 0212 y 0223): sus columnas, sus gráficos (`null` = sin elegir, `[]` =
+   * ninguno) y «Mostrar promedio del grupo»; `[]`, `null` y `false` (los de todos) si nunca guardó nada. Es del coordinador, no de la campaña ni de la ciudad.
+   */
+  obtenerPreferencias(): Promise<PreferenciasDeReporte>;
+  /** Guarda las tres cosas enteras (`guardar_preferencias_reporte()`). `[]`, `null` y `false` es «Restablecer». Nunca tira: dice qué pasó. */
+  guardarPreferencias(preferencias: PreferenciasDeReporte): Promise<ResultadoDeGuardado>;
   /** Las horas y las ventas de la campaña por ciudad y colportor, o `null` si el coordinador no tiene una campaña que consultar. */
   obtenerHoras(): Promise<DatosHoras | null>;
 }

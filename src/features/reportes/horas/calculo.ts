@@ -1,4 +1,4 @@
-import type { ColportorHoras, Fecha } from "@/datos/reportes/contrato";
+import type { ColportorHoras, EmbudoDelPeriodo, Fecha } from "@/datos/reportes/contrato";
 import {
   diaDeSemana,
   diaDelMes,
@@ -12,6 +12,8 @@ import {
   rotuloDelMes,
   sumarDias,
 } from "@/datos/reportes/fechas";
+import type { ClaveDeCifra } from "@/datos/reportes/preferencias";
+import { primeroDelMes } from "@/lib/dias";
 import { conPuntosDeMiles } from "@/lib/texto";
 
 /**
@@ -24,8 +26,11 @@ export type Granularidad = "dia" | "semana" | "mes";
 /** Cómo se mira el reporte: por días, semanas o meses, o un rango de fechas libre (issue #107). */
 export type ModoDeReporte = Granularidad | "rango";
 
-/** Lo que se mide día por día. `monto` y `cobrado` son los dos números de los que sale el % por cobrar. */
-export type Medida = "horas" | "presentaciones" | "ventas" | "monto" | "cobrado";
+/**
+ * Lo que se mide día por día. `monto` y `cobrado` son los dos números de los que sale el % por cobrar; `visitas` y
+ * `bonificables` también se suman entre días (las casas y los dos porcentajes de rechazo y de «no contesta» no: ver `EmbudoDelPeriodo`).
+ */
+export type Medida = "horas" | "presentaciones" | "ventas" | "monto" | "cobrado" | "visitas" | "bonificables";
 
 /** Una cifra de un período (horas, presentaciones, $U…). Sin datos no es lo mismo que 0: se muestra con guion y no lleva tendencia. */
 export interface Cifra {
@@ -109,16 +114,27 @@ export function crearCalendario(
 export type Serie = (fecha: Fecha) => Cifra;
 
 /** Cómo se junta la cifra de varios días en la de un período (una suma, o el % por cobrar de sus sumas). */
-export type Agregar = (dias: Fecha[]) => Cifra;
+export type Agregar = (dias: Fecha[], parcial?: boolean) => Cifra;
 
-/** Lo que hace falta de un colportor para armar sus series. `ventasPorDia` puede faltar (solo horas). */
-export type DiasDeColportor = Pick<ColportorHoras, "horasPorDia"> & Partial<Pick<ColportorHoras, "ventasPorDia" | "acompaniadasPorDia">>;
+/**
+ * Lo que hace falta de un colportor para armar sus series. `ventasPorDia` y el embudo pueden faltar (solo horas).
+ * El segundo parámetro de `Agregar` dice que los días son un tramo de un período (el mismo tramo del mes anterior, para comparar
+ * un mes en curso): lo que no se arma sumando días (las casas y los porcentajes) no se sabe de un tramo.
+ */
+export type DiasDeColportor = Pick<ColportorHoras, "horasPorDia"> &
+  Partial<Pick<ColportorHoras, "ventasPorDia" | "acompaniadasPorDia" | "embudoPorDia" | "embudoPorSemana" | "embudoPorMes">>;
 
 export function serieDeColportor(colportor: DiasDeColportor, medida: Medida = "horas"): Serie {
   if (medida === "horas") {
     return (fecha) => {
       const valor = colportor.horasPorDia[fecha];
       return valor === undefined ? CIFRA_SIN_DATOS : { valor, hayDatos: true };
+    };
+  }
+  if (medida === "visitas" || medida === "bonificables") {
+    return (fecha) => {
+      const dia = colportor.embudoPorDia?.[fecha];
+      return dia === undefined ? CIFRA_SIN_DATOS : { valor: dia[medida], hayDatos: true };
     };
   }
   return (fecha) => {
@@ -285,7 +301,7 @@ export function compararCon(granularidad: Granularidad, agregar: Agregar, calend
     rotulo: enCurso ? `${mesAbreviado(ultimo)} a la fecha` : mesAbreviado(ultimo),
     contra: tieneAnterior ? `contra ${mesAbreviado(ultimo - 1)}${enCurso ? " a la misma fecha" : ""}` : "",
     actual: agregar(diasActual),
-    base: tieneAnterior ? agregar(diasBase) : null,
+    base: tieneAnterior ? agregar(diasBase, enCurso) : null,
   };
 }
 
@@ -323,12 +339,12 @@ export function porCobrarDe(monto: Cifra, cobrado: Cifra): Cifra {
  * Tendencia del % por cobrar: se dice en puntos, no en porcentaje de porcentaje. «▲ 6 pts» significa que hay más por
  * cobrar. Sin tendencia si a alguna de las dos le faltan datos.
  */
-export function tendenciaEnPuntos(actual: Cifra, base: Cifra | null): Tendencia | null {
+export function tendenciaEnPuntos(actual: Cifra, base: Cifra | null, deQue = "por cobrar"): Tendencia | null {
   if (!base || !actual.hayDatos || !base.hayDatos) return null;
   const puntos = actual.valor - base.valor;
   const unidad = (n: number) => (n === 1 ? "punto" : "puntos");
-  if (puntos > 0) return { sentido: "sube", texto: `▲ ${puntos} pts`, textoAccesible: `hay ${puntos} ${unidad(puntos)} más por cobrar` };
-  if (puntos < 0) return { sentido: "baja", texto: `▼ ${-puntos} pts`, textoAccesible: `hay ${-puntos} ${unidad(-puntos)} menos por cobrar` };
+  if (puntos > 0) return { sentido: "sube", texto: `▲ ${puntos} pts`, textoAccesible: `hay ${puntos} ${unidad(puntos)} más ${deQue}` };
+  if (puntos < 0) return { sentido: "baja", texto: `▼ ${-puntos} pts`, textoAccesible: `hay ${-puntos} ${unidad(-puntos)} menos ${deQue}` };
   return { sentido: "igual", texto: "= 0 pts", textoAccesible: "sin cambios" };
 }
 
@@ -342,14 +358,39 @@ export function formatearDecimal(valor: number): string {
   return valor.toFixed(1).replace(".", ",");
 }
 
-/** Lo que se muestra: las medidas del día y el % por cobrar, que sale de dos de ellas. */
-export type MedidaMostrada = "horas" | "presentaciones" | "ventas" | "monto" | "porCobrar";
+/**
+ * Las columnas y tarjetas del reporte, con los mismos nombres que guarda cada coordinador (`preferencias.ts`): las cifras de
+ * siempre, las del embudo (vista 32 · K) y las tres del rango libre (issue #107): los días en que el colportor trabajó, el promedio
+ * de horas por día trabajado y las jornadas con acompañamiento.
+ */
+export type ColumnaDeReporte = ClaveDeCifra;
+
+/** Las dos cifras que son un porcentaje de las casas visitadas: se dicen en puntos, no en porcentaje de porcentaje. */
+export function esPorcentajeDeCasas(clave: ColumnaDeReporte): clave is "porcentajeRechazo" | "porcentajeNoContesta" {
+  return clave === "porcentajeRechazo" || clave === "porcentajeNoContesta";
+}
 
 /**
- * Las columnas y tarjetas del reporte: las cifras de siempre y las tres del rango libre (issue #107): los días en que el
- * colportor trabajó, el promedio de horas por día trabajado y las jornadas con acompañamiento.
+ * El porcentaje de las casas visitadas: «—» sin casas (no hay a qué sacarle el porcentaje: no es un 0), entero como en el
+ * diseño. Las cantidades de `parte` y de `casas` se suman entre colportores antes de dividir.
  */
-export type ColumnaDeReporte = MedidaMostrada | "diasTrabajados" | "promedio" | "acompaniadas";
+export function porcentajeDeCasas(parte: Cifra, casas: Cifra): Cifra {
+  if (!parte.hayDatos || !casas.hayDatos || casas.valor <= 0) return CIFRA_SIN_DATOS;
+  return { valor: Math.round((parte.valor / casas.valor) * 100), hayDatos: true };
+}
+
+/** El embudo de un colportor en el período que arman `dias` (un día, una semana o un mes enteros), si se sabe. */
+export function embudoDelPeriodo(
+  colportor: DiasDeColportor,
+  granularidad: Granularidad | undefined,
+  dias: Fecha[],
+  parcial = false,
+): EmbudoDelPeriodo | undefined {
+  if (dias.length === 0 || granularidad === undefined) return undefined;
+  if (granularidad === "dia") return dias.length === 1 ? colportor.embudoPorDia?.[dias[0]] : undefined;
+  if (granularidad === "semana") return colportor.embudoPorSemana?.[lunesDe(dias[0])];
+  return parcial ? undefined : colportor.embudoPorMes?.[primeroDelMes(dias[0])];
+}
 
 /**
  * Cifra para mostrar: «—» sin datos. Las horas van enteras si son el total de varios colportores y con un decimal si
@@ -363,6 +404,8 @@ export function formatearCifra(cifra: Cifra, total: boolean, medida: ColumnaDeRe
     case "monto":
       return `$U ${formatearEntero(cifra.valor)}`;
     case "porCobrar":
+    case "porcentajeRechazo":
+    case "porcentajeNoContesta":
       return `${cifra.valor}%`;
     case "promedio":
       return formatearDecimal(cifra.valor);

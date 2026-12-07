@@ -1,7 +1,17 @@
-import type { CiudadHoras, ColportorHoras, DatosHoras, Fecha, FuenteDatosReportes, VentasDelDia } from "@/datos/reportes/contrato";
+import type {
+  CiudadHoras,
+  ColportorHoras,
+  DatosHoras,
+  EmbudoDelPeriodo,
+  Fecha,
+  FuenteDatosReportes,
+  ResultadoDeGuardado,
+  VentasDelDia,
+} from "@/datos/reportes/contrato";
+import { errorDePreferencias, type PreferenciasDeReporte } from "@/datos/reportes/preferencias";
 import { bajaDeCuentaDe, type BajaDeCuenta } from "@/datos/supabase/baja-de-cuenta";
 import { campaniaProvisoriaConFechas } from "@/datos/supabase/campania-provisoria";
-import { ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
+import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import {
   cadena,
   cadenaONula,
@@ -12,7 +22,8 @@ import {
   RespuestaInesperada,
 } from "@/datos/supabase/respuesta";
 import { llamarRpcPorPaginas } from "@/datos/supabase/paginas";
-import { diasEntre, esDiaIso, hoyEnMontevideo, lunesDe, sumarDias } from "@/lib/dias";
+import { diasEntre, esDiaIso, hoyEnMontevideo, lunesDe, primeroDelMes, sumarDias } from "@/lib/dias";
+import { MENSAJE_SESION_VENCIDA } from "@/lib/mensajes";
 
 /**
  * Fuente de la vista 32 (Reportes, HU-REP-001) contra las RPC de Supabase (ADR-013): `horas_por_ciudad_y_colportor()`
@@ -72,6 +83,8 @@ const RPC = "horas_por_ciudad_y_colportor";
 const RPC_VENTAS = "ventas_por_ciudad_y_colportor";
 const RPC_CIUDADES = "ciudades_de_campania";
 const RPC_INSCRIPTOS = "zonas_por_colportor";
+const RPC_LEER_PREFERENCIAS = "preferencias_de_reporte";
+const RPC_GUARDAR_PREFERENCIAS = "guardar_preferencias_reporte";
 
 export const ID_SIN_ZONA = "sin-zona";
 export const NOMBRE_SIN_ZONA = "Sin zona asignada";
@@ -80,6 +93,8 @@ export const NOMBRE_SIN_ZONA = "Sin zona asignada";
 export const TOPE_FILAS = 1000;
 /** Lo más largo que acepta la RPC por pedido (`22023` si se pasa). */
 export const TOPE_DIAS = 366;
+/** Lo más largo que se pide por vez según cómo se agrupe: en semanas y meses la RPC redondea el rango por los dos lados. */
+const TOPES_DE_RANGO = { dia: TOPE_DIAS, semana: TOPE_DIAS - 13, mes: TOPE_DIAS - 60 } as const;
 
 /** Días de trabajo (lunes a sábado) seguidos sin horas a partir de los cuales se avisa «sin datos desde». */
 export const DIAS_SIN_DATOS = 2;
@@ -113,18 +128,26 @@ async function departamentos(cliente: ClienteRpc, campaniaId: string): Promise<M
  * `hasta` (ambos incluidos), partiendo el pedido a la mitad mientras el rango pase de `TOPE_DIAS` o la respuesta pueda
  * estar cortada (`TOPE_FILAS`). Los tramos no se superponen, así que no hay filas repetidas.
  */
-async function leerPorDia(rpc: string, cliente: ClienteRpc, campaniaId: string, desde: Fecha, hasta: Fecha): Promise<Objeto[]> {
+async function leerPorDia(
+  rpc: string,
+  cliente: ClienteRpc,
+  campaniaId: string,
+  desde: Fecha,
+  hasta: Fecha,
+  agrupar: "dia" | "semana" | "mes" = "dia",
+): Promise<Objeto[]> {
   const dias = diasEntre(desde, hasta) + 1;
   const partir = async (): Promise<Objeto[]> => {
     const mitad = sumarDias(desde, Math.floor(dias / 2) - 1);
     const [primera, segunda] = await Promise.all([
-      leerPorDia(rpc, cliente, campaniaId, desde, mitad),
-      leerPorDia(rpc, cliente, campaniaId, sumarDias(mitad, 1), hasta),
+      leerPorDia(rpc, cliente, campaniaId, desde, mitad, agrupar),
+      leerPorDia(rpc, cliente, campaniaId, sumarDias(mitad, 1), hasta, agrupar),
     ]);
     return [...primera, ...segunda];
   };
 
-  if (dias > TOPE_DIAS) return partir();
+  // La RPC redondea el rango a semanas o a meses completos antes de medir el tope de 366 días: se parte antes.
+  if (dias > TOPES_DE_RANGO[agrupar]) return partir();
 
   const leidas = filas(
     rpc,
@@ -132,7 +155,7 @@ async function leerPorDia(rpc: string, cliente: ClienteRpc, campaniaId: string, 
       p_campania_id: campaniaId,
       p_desde: desde,
       p_hasta: hasta,
-      p_agrupar: "dia",
+      p_agrupar: agrupar,
       p_ciudad_id: null,
       p_colportor_ids: null,
     }),
@@ -150,6 +173,9 @@ interface ColportorAcumulado {
   horasPorDia: Record<Fecha, number>;
   acompaniadasPorDia: Record<Fecha, number>;
   ventasPorDia: Record<Fecha, VentasDelDia>;
+  embudoPorDia: Record<Fecha, EmbudoDelPeriodo>;
+  embudoPorSemana: Record<Fecha, EmbudoDelPeriodo>;
+  embudoPorMes: Record<Fecha, EmbudoDelPeriodo>;
 }
 
 interface CiudadAcumulada {
@@ -184,11 +210,49 @@ function ventasConDiasTrabajados(a: ColportorAcumulado): Record<Fecha, VentasDel
   return ventas;
 }
 
+const EMBUDO_VACIO: EmbudoDelPeriodo = { visitas: 0, casas: 0, rechazadas: 0, noContestan: 0, bonificables: 0 };
+
+/**
+ * El embudo de una fila de `ventas_por_ciudad_y_colportor` (0215), o `null` si la base todavía no devuelve esas columnas (una
+ * base sin 0215: el panel muestra «—», no ceros). Los dos porcentajes (con un decimal, sobre las casas visitadas, `null` sin casas)
+ * vuelven a ser cantidades de casas, que sí se pueden sumar entre colportores.
+ */
+function embudoDeFila(rpc: string, fila: Objeto): EmbudoDelPeriodo | null {
+  if (typeof fila.visitas !== "number") return null;
+  const casas = numero(rpc, fila, "casas");
+  const casasDe = (campo: string): number => {
+    const porcentaje = fila[campo];
+    if (porcentaje === null || porcentaje === undefined) return 0;
+    if (typeof porcentaje !== "number" || !Number.isFinite(porcentaje)) throw new RespuestaInesperada(rpc, `\`${campo}\` no es un número ni null`);
+    return Math.min(casas, Math.round((porcentaje * casas) / 100));
+  };
+  return {
+    visitas: numero(rpc, fila, "visitas"),
+    casas,
+    rechazadas: casasDe("porcentajeRechazo"),
+    noContestan: casasDe("porcentajeNoContesta"),
+    bonificables: numero(rpc, fila, "bonificables"),
+  };
+}
+
+/**
+ * Un período con horas y sin visitas es un período de ceros (trabajó y no visitó), no «sin datos»: las cantidades van en 0 y los
+ * porcentajes, sin casas, salen «—». Solo si la base trae el embudo.
+ */
+function completarConCeros(a: ColportorAcumulado): void {
+  for (const fecha of Object.keys(a.horasPorDia)) {
+    a.embudoPorDia[fecha] ??= EMBUDO_VACIO;
+    a.embudoPorSemana[lunesDe(fecha)] ??= EMBUDO_VACIO;
+    a.embudoPorMes[primeroDelMes(fecha)] ??= EMBUDO_VACIO;
+  }
+}
+
 function ordenarColportores(
   colportores: Map<string, ColportorAcumulado>,
   hoy: Fecha,
   ultimoDia: Fecha,
   bajas: ReadonlyMap<string, BajaDeCuenta>,
+  conEmbudo: boolean,
 ): ColportorHoras[] {
   return [...colportores.values()]
     .sort((a, b) => COLLATOR.compare(a.apellido, b.apellido) || COLLATOR.compare(a.nombreSolo, b.nombreSolo))
@@ -199,6 +263,7 @@ function ordenarColportores(
         horasPorDia: a.horasPorDia,
         acompaniadasPorDia: a.acompaniadasPorDia,
         ventasPorDia: ventasConDiasTrabajados(a),
+        ...(conEmbudo ? { embudoPorDia: a.embudoPorDia, embudoPorSemana: a.embudoPorSemana, embudoPorMes: a.embudoPorMes } : {}),
         sinDatosDesde: sinDatosDesde(a.horasPorDia, hoy, ultimoDia),
         // Quien figura por sus horas o sus ventas y tiene la cuenta dada de baja (0219, #343) lleva la marca igual.
         ...(bajas.has(a.id) ? { cuentaDadaDeBaja: bajas.get(a.id) } : {}),
@@ -206,11 +271,61 @@ function ordenarColportores(
     );
 }
 
+/**
+ * La elección que devuelve `preferencias_de_reporte()` / `guardar_preferencias_reporte()` (0223): una fila con las columnas, los
+ * gráficos (`null` = sin elegir, `[]` = ninguno) y el interruptor del promedio, validados.
+ */
+function preferenciasDe(rpc: string, respuesta: unknown): PreferenciasDeReporte {
+  const [fila] = filas(rpc, respuesta);
+  if (!fila) throw new RespuestaInesperada(rpc, "no trajo la fila de preferencias");
+  const { columnas, graficos, mostrar_promedio_del_grupo: mostrarPromedio } = fila;
+  // Lo que la base devuelve se valida igual que lo que se manda: nunca se muestra una elección a medias. Una base sin la 0223 no trae el
+  // interruptor y en ella `[]` quiere decir «los de todos»: no se lee a medias (la página avisa y muestra lo de todos).
+  if (errorDePreferencias(columnas, graficos, mostrarPromedio) !== null) {
+    throw new RespuestaInesperada(rpc, "las columnas, los gráficos o el promedio del grupo no son los conocidos");
+  }
+  return { columnas, graficos, mostrarPromedio } as PreferenciasDeReporte;
+}
+
 export function crearFuenteReportesRpc(
   cliente: ClienteRpc,
   campaniaElegida: () => Promise<string | null> = async () => null,
   ahora: () => Date = () => new Date(),
-): Pick<FuenteDatosReportes, "obtenerHoras"> {
+): Pick<FuenteDatosReportes, "obtenerHoras" | "obtenerPreferencias" | "guardarPreferencias"> {
+  /** Cómo ve Reportes quien llama; `[]`, `null` y `false` si nunca guardó nada. Una falla sale como excepción (la página avisa y muestra lo de todos). */
+  async function obtenerPreferencias(): Promise<PreferenciasDeReporte> {
+    return preferenciasDe(RPC_LEER_PREFERENCIAS, await cliente.llamarRpc(RPC_LEER_PREFERENCIAS, {}));
+  }
+
+  /** Guarda las tres cosas enteras (columnas, gráficos y promedio). Nunca tira: una server action de producción tapa el mensaje de lo que tira. */
+  async function guardarPreferencias(preferencias: PreferenciasDeReporte): Promise<ResultadoDeGuardado> {
+    // El mismo control que hace la base: una elección que no se puede guardar no sale del panel.
+    const invalida = errorDePreferencias(preferencias.columnas, preferencias.graficos, preferencias.mostrarPromedio);
+    if (invalida !== null) {
+      return { ok: false, causa: "rechazado", mensaje: "Esa elección de columnas o gráficos no se puede guardar. Tocá «Restablecer» y elegí de nuevo." };
+    }
+    try {
+      const guardadas = preferenciasDe(
+        RPC_GUARDAR_PREFERENCIAS,
+        await cliente.llamarRpc(RPC_GUARDAR_PREFERENCIAS, {
+          p_columnas: preferencias.columnas,
+          p_graficos: preferencias.graficos,
+          p_mostrar_promedio_del_grupo: preferencias.mostrarPromedio,
+        }),
+      );
+      return { ok: true, preferencias: guardadas };
+    } catch (error) {
+      if (error instanceof ErrorSupabase) {
+        const causa = causaDe(error);
+        if (causa === "sesion-vencida") return { ok: false, causa: "rechazado", mensaje: MENSAJE_SESION_VENCIDA };
+        // 42501 y los PR001 a PR004 traen su texto, ya escrito para la persona; sin él, el panel usa el suyo.
+        if (causa === "rechazo") return { ok: false, causa: "rechazado", ...(error.message ? { mensaje: error.message } : {}) };
+      }
+      // Sin red, 5xx, límite de tráfico o una respuesta que no se entiende: no se pudo guardar y se puede reintentar.
+      return { ok: false, causa: "sin-conexion" };
+    }
+  }
+
   async function obtenerHoras(): Promise<DatosHoras | null> {
     const campania = await campaniaProvisoriaConFechas(cliente, await campaniaElegida());
     if (!campania) return null;
@@ -222,12 +337,17 @@ export function crearFuenteReportesRpc(
 
     let filasDeHoras: Objeto[];
     let filasDeVentas: Objeto[];
+    let filasPorSemana: Objeto[];
+    let filasPorMes: Objeto[];
     let inscriptos: unknown;
     let departamentoDe: Map<string, string | null>;
     try {
-      [filasDeHoras, filasDeVentas, inscriptos, departamentoDe] = await Promise.all([
+      [filasDeHoras, filasDeVentas, filasPorSemana, filasPorMes, inscriptos, departamentoDe] = await Promise.all([
         leerPorDia(RPC, cliente, campania.id, campania.fechaInicio, hasta),
         leerPorDia(RPC_VENTAS, cliente, campania.id, campania.fechaInicio, hasta),
+        // Las casas y los porcentajes no se arman sumando días: se piden también por semana y por mes (0215).
+        leerPorDia(RPC_VENTAS, cliente, campania.id, campania.fechaInicio, hasta, "semana"),
+        leerPorDia(RPC_VENTAS, cliente, campania.id, campania.fechaInicio, hasta, "mes"),
         llamarRpcPorPaginas(cliente, RPC_INSCRIPTOS, { p_campania_id: campania.id }),
         departamentos(cliente, campania.id),
       ]);
@@ -264,6 +384,9 @@ export function crearFuenteReportesRpc(
           horasPorDia: {},
           acompaniadasPorDia: {},
           ventasPorDia: {},
+          embudoPorDia: {},
+          embudoPorSemana: {},
+          embudoPorMes: {},
         };
         ciudad.colportores.set(colportorId, acumulado);
       }
@@ -286,9 +409,16 @@ export function crearFuenteReportesRpc(
     }
 
     // Las ventas del día. Una fila con 0 ventas y 0 presentaciones es solo para la comparación del servidor: no es un día con datos.
+    let conEmbudo = false;
     for (const fila of filasDeVentas) {
       const acumulado = colportorDe(RPC_VENTAS, grupoDe(RPC_VENTAS, fila), fila);
       presentes.add(acumulado.id);
+      // El embudo del día: antes del descarte de abajo, porque un día de solo rechazos tiene visitas y ninguna venta.
+      const embudo = embudoDeFila(RPC_VENTAS, fila);
+      if (embudo) {
+        conEmbudo = true;
+        acumulado.embudoPorDia[dia(RPC_VENTAS, fila, "periodo_inicio")] = embudo;
+      }
       const ventas = numero(RPC_VENTAS, fila, "ventas");
       const presentaciones = numero(RPC_VENTAS, fila, "presentaciones");
       const centavos = numero(RPC_VENTAS, fila, "monto_total");
@@ -305,6 +435,25 @@ export function crearFuenteReportesRpc(
       };
     }
 
+    // El embudo por semana (clave: su lunes) y por mes (clave: su día 1): los mismos colportores que ya figuran por sus horas o sus
+    // ventas, y los que solo tienen visitas. Un tramo partido puede traer la misma semana dos veces, con las mismas cifras.
+    for (const [filasDelPeriodo, destino] of [
+      [filasPorSemana, "embudoPorSemana"],
+      [filasPorMes, "embudoPorMes"],
+    ] as const) {
+      for (const fila of filasDelPeriodo) {
+        const embudo = embudoDeFila(RPC_VENTAS, fila);
+        if (!embudo) continue;
+        conEmbudo = true;
+        const acumulado = colportorDe(RPC_VENTAS, grupoDe(RPC_VENTAS, fila), fila);
+        presentes.add(acumulado.id);
+        acumulado[destino][dia(RPC_VENTAS, fila, "periodo_inicio")] = embudo;
+      }
+    }
+    if (conEmbudo) {
+      for (const ciudad of [...ciudades.values(), sinZona]) for (const colportor of ciudad.colportores.values()) completarConCeros(colportor);
+    }
+
     // Los inscriptos que todavía no tienen ninguna jornada cerrada figuran sin horas (guion), en su ciudad o sin zona.
     // `zonas_por_colportor()` también dice quién tiene la cuenta dada de baja (0219): la marca va a todos los que figuran.
     const bajas = new Map<string, BajaDeCuenta>();
@@ -319,7 +468,7 @@ export function crearFuenteReportesRpc(
       id: c.id,
       nombre: c.nombre,
       departamento,
-      colportores: ordenarColportores(c.colportores, hoy, hasta, bajas),
+      colportores: ordenarColportores(c.colportores, hoy, hasta, bajas, conEmbudo),
     });
 
     const lista = [...ciudades.values()]
@@ -330,5 +479,5 @@ export function crearFuenteReportesRpc(
     return { inicioCampania: campania.fechaInicio, finCampania: campania.fechaFin, hoy, ciudades: lista };
   }
 
-  return { obtenerHoras };
+  return { obtenerHoras, obtenerPreferencias, guardarPreferencias };
 }

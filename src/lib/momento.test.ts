@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fechaEnMontevideo, fechaYHoraEnMontevideo } from "./momento";
+import { fechaEnMontevideo, fechaYHoraEnMontevideo, horaEnMontevideo } from "./momento";
 
 const AHORA = new Date("2026-10-27T15:00:00Z");
 
@@ -55,5 +55,19 @@ describe("fechaEnMontevideo", () => {
   it("devuelve null si no hay fecha o no es una fecha", () => {
     expect(fechaEnMontevideo(null)).toBeNull();
     expect(fechaEnMontevideo("ayer")).toBeNull();
+  });
+});
+
+describe("horaEnMontevideo", () => {
+  it("escribe solo la hora de Montevideo (UTC-3), con ceros: «08:40»", () => {
+    expect(horaEnMontevideo("2026-10-20T11:40:00.000Z")).toBe("08:40");
+    expect(horaEnMontevideo("2026-10-20T03:05:00+00:00")).toBe("00:05");
+    // En UTC ya es el día siguiente: la hora es la de allá.
+    expect(horaEnMontevideo("2026-10-21T01:30:00Z")).toBe("22:30");
+  });
+
+  it("devuelve null si no hay hora o no es una fecha", () => {
+    expect(horaEnMontevideo(null)).toBeNull();
+    expect(horaEnMontevideo("ayer")).toBeNull();
   });
 });

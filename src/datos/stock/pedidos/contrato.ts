@@ -26,6 +26,9 @@
  *   parte, lo que sigue faltando. Si estaba descontada, la deuda ya volvió a subir en la base con su propio movimiento (el descuento
  *   no se borra): la vista lo dice. La fuente real los lee de la 0217 (backend-supabase#341, front-coordinadores-web#235):
  *   `cantidad_recibida_tarde`, `recibido_tarde_en` y `monto_devuelto` (`montoDevueltoALaDeuda`).
+ * - «Esperar» no es definitivo (#241, «Esperar fijo», 03/12): con la diferencia en espera la coordinadora puede elegir «Descontar» mientras
+ *   no llegue todo, y descuenta solo lo que sigue faltando (`decidir_lo_que_no_llego` decide sobre `monto_faltante − monto_llegado_tarde`).
+ *   Lo descontado sí es definitivo (`PE009`). «Llegó antes» (#241): lo que llegó antes de decidir no se descuenta ni se espera.
  * - Sin datos de clientes: es plata y stock del colportor.
  */
 
@@ -74,8 +77,9 @@ export interface LineaDeUnPedido extends LineaDePedido {
   /**
    * Lo que llegó DESPUÉS de lo que no llegó (#233, decisión de Cristian del 02/12, «Llegó tarde»): la segunda recepción, que
    * confirma la colportora desde su teléfono, solo por la diferencia que la coordinadora dejó en espera o descontó. De 0 a lo que
-   * faltó en esta línea; `null` o ausente = no llegó nada más (o la fuente no lo trae). Sin una decisión sobre la diferencia no
-   * cuenta: la segunda recepción solo existe sobre lo que se decidió.
+   * faltó en esta línea; `null` o ausente = no llegó nada más (o la fuente no lo trae). Cuenta también si llegó ANTES de que la
+   * coordinadora decidiera (#241, decisión de Cristian del 03/12, «Llegó antes»): lo que se decide después es solo lo que sigue
+   * faltando.
    */
   cantidadLlegadaTarde?: number | null;
 }
@@ -291,7 +295,18 @@ export interface PedidoCargado {
 /** Por qué no se pudo guardar: sin conexión (se reintenta igual) o rechazado por el servidor (trae su texto). */
 export type CausaDeFalla = "sin-conexion" | "rechazado";
 
-export type ResultadoDeAccion<T> = { ok: true; valor: T } | { ok: false; causa: CausaDeFalla; mensaje?: string };
+export type ResultadoDeAccion<T> =
+  | { ok: true; valor: T }
+  | {
+      ok: false;
+      causa: CausaDeFalla;
+      mensaje?: string;
+      /**
+       * Lo que no llegó de este pedido ya estaba decidido por otra persona (la base dice `PE009`, #241): la vista cierra la
+       * confirmación y, si la fuente puede (`releerPedido`), vuelve a leer el pedido para mostrarlo como quedó.
+       */
+      yaDecidido?: boolean;
+    };
 
 /** La decisión sobre lo que no llegó de un pedido recibido: descontarlo de la deuda o esperar lo que falta. */
 export interface DecisionDeDiferencia {
@@ -299,7 +314,7 @@ export interface DecisionDeDiferencia {
   accion: "descontar" | "esperar";
 }
 
-/** Cómo quedó: `montoDescontado` es lo que bajó la deuda ($U, 0 si se espera). */
+/** Cómo quedó: `montoDescontado` es lo que bajó la deuda ($U, solo lo que seguía faltando; 0 si se espera). */
 export interface DiferenciaResuelta {
   pedidoId: string;
   decision: DecisionDeLaDiferencia;
@@ -326,9 +341,15 @@ export interface AccionesPedidos {
   /** Borra un borrador que cargó el coordinador (nunca uno que ya se autorizó). */
   eliminarBorrador?(id: string): Promise<ResultadoDeAccion<{ id: string }>>;
   /**
-   * Decide qué pasa con lo que no llegó de un pedido recibido (#227): «descontar» baja la deuda por la diferencia y queda en el
-   * registro de la base; «esperar» deja el pedido con lo pendiente de llegar. Una vez decidido no se cambia. Si la fuente no la
-   * trae, la vista deja los botones como acciones no disponibles.
+   * Decide qué pasa con lo que no llegó de un pedido recibido (#227): «descontar» baja la deuda por lo que sigue faltando y queda en
+   * el registro de la base; «esperar» deja el pedido con lo pendiente de llegar. Solo «descontar» es definitivo: un pedido en espera
+   * puede pasar a «descontar» mientras no llegue todo (#241); uno ya descontado no se cambia. Si la fuente no la trae, la vista deja
+   * los botones como acciones no disponibles.
    */
   decidirDiferencia?(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>>;
+  /**
+   * Vuelve a leer UN pedido de la base (#241): lo usa la vista cuando otra coordinadora ya decidió lo que no llegó (`yaDecidido`),
+   * para mostrarlo como quedó sin recargar toda la lista. Si la fuente no la trae, la vista pide recargar la lista.
+   */
+  releerPedido?(pedidoId: string): Promise<ResultadoDeAccion<PedidoDeColportor>>;
 }

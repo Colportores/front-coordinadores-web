@@ -25,6 +25,11 @@ export function fechaYHoraEnMontevideo(iso: string | null, ahora: Date = new Dat
   return `${dia} a las ${partes.hour}:${partes.minute}`;
 }
 
+/** Solo la hora, «08:40», en la hora de Montevideo. `null` si el valor no es una fecha con hora válida. */
+export function horaEnMontevideo(iso: string | null): string | null {
+  return fechaYHoraEnMontevideo(iso)?.split(" a las ")[1] ?? null;
+}
+
 /** Solo el día, «18/10» (con el año, «18/10/2024», si no es el año en curso). `null` si el valor no es una fecha válida. */
 export function fechaEnMontevideo(iso: string | null, ahora: Date = new Date()): string | null {
   return fechaYHoraEnMontevideo(iso, ahora)?.split(" a las ")[0] ?? null;

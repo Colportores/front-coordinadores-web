@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { PedidoDeInforme, ResultadoDeInforme } from "@/datos/reportes/informe";
+import { errorDePreferencias } from "@/datos/reportes/preferencias";
 
 /**
  * Le pide el «Informe PDF» a la Edge Function `informe-reportes` con la sesión de quien pide (backend-supabase#144, issue
@@ -49,7 +50,14 @@ export async function pedirInformePdf(
   try {
     const { data, error } = await supabase.functions.invoke<unknown>(FUNCION_DEL_INFORME, {
       // Solo lo que la función espera: nada más del pedido del navegador pasa.
-      body: { campaniaId, ambito: pedido.ambito, granularidad: pedido.granularidad },
+      body: {
+        campaniaId,
+        ambito: pedido.ambito,
+        granularidad: pedido.granularidad,
+        // Las columnas de la pantalla, en su orden: el informe sale con las que se ven (solo si la vista las mandó).
+        // Lo que llega del navegador solo pasa si es una lista de columnas conocidas, sin repetir (la función lo vuelve a validar).
+        ...(pedido.columnas && pedido.columnas.length > 0 && errorDePreferencias(pedido.columnas, [], false) === null ? { columnas: pedido.columnas } : {}),
+      },
     });
     if (error) {
       if (error.name === "FunctionsFetchError") return { ok: false, causa: "sin-conexion" };

@@ -6,7 +6,7 @@ import type { DescargarInforme } from "@/datos/reportes/informe";
 
 import { armarReporte } from "./armado";
 import { armarCsv } from "../exportar/csv";
-import { colportor, datosDePruebaConVentas, horasConstantes } from "./datos-de-prueba";
+import { colportor, COLUMNAS_ANTERIORES, datosDePruebaConVentas, horasConstantes, VISTA_ANTERIOR } from "./datos-de-prueba";
 import { ReporteHoras } from "./ReporteHoras";
 
 /**
@@ -85,7 +85,7 @@ describe("QA #62 · el archivo CSV que baja el navegador de verdad", () => {
 
   it("los bytes empiezan con la marca UTF-8 (EF BB BF) una sola vez, y las tildes salen en UTF-8", async () => {
     const user = userEvent.setup();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
 
     await user.click(botonCsv());
 
@@ -115,7 +115,7 @@ describe("QA #62 · el archivo CSV que baja el navegador de verdad", () => {
       "x".repeat(5000),
     ];
     datos.ciudades[0].colportores = hostiles.map((nombre, i) => colportor(`h${i}`, nombre, horasConstantes("2026-10-05", "2026-10-21", 6)));
-    const csv = armarCsv(armarReporte(datos, { tipo: "ciudad", ciudadId: "rivera" }, "semana"));
+    const csv = armarCsv(armarReporte(datos, { tipo: "ciudad", ciudadId: "rivera" }, "semana", { columnas: COLUMNAS_ANTERIORES }));
 
     const filas = leerCsv(csv);
     expect(filas).toHaveLength(1 + hostiles.length);
@@ -140,7 +140,7 @@ describe("QA #62 · el foco y los avisos con el teclado", () => {
   });
 
   it("el aviso de éxito es una región viva que ya está en la página antes de exportar (se anuncia al aparecer el texto)", () => {
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     const vivas = [...document.querySelectorAll("p[role=status]")];
     expect(vivas).toHaveLength(1);
     expect(vivas[0]).toBeEmptyDOMElement();
@@ -154,7 +154,7 @@ describe("QA #62 · el foco y los avisos con el teclado", () => {
     });
     URL.createObjectURL = crear;
     URL.revokeObjectURL = vi.fn();
-    render(<ReporteHoras datos={datosDePruebaConVentas()} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} />);
     botonCsv().focus();
 
     await user.keyboard("{Enter}");
@@ -182,7 +182,7 @@ describe("QA #62 · el foco y los avisos con el teclado", () => {
       .fn<DescargarInforme>()
       .mockResolvedValueOnce({ ok: false, causa: "sin-conexion" })
       .mockResolvedValue({ ok: true, pdfBase64: Buffer.from("%PDF-1.7 qa").toString("base64") });
-    render(<ReporteHoras datos={datosDePruebaConVentas()} descargarInforme={informe} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} descargarInforme={informe} />);
     botonPdf().focus();
 
     await user.keyboard("{Enter}");
@@ -211,7 +211,7 @@ describe("QA #62 · el foco y los avisos con el teclado", () => {
     });
     const original = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x00, 0xff, 0xfe, 0x80]);
     const informe: DescargarInforme = async () => ({ ok: true, pdfBase64: Buffer.from(original).toString("base64") });
-    render(<ReporteHoras datos={datosDePruebaConVentas()} descargarInforme={informe} />);
+    render(<ReporteHoras {...VISTA_ANTERIOR} datos={datosDePruebaConVentas()} descargarInforme={informe} />);
 
     await user.click(botonPdf());
 

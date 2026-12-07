@@ -6,6 +6,7 @@ import { diaYMes } from "@/lib/dias";
 import { cn } from "@/lib/utils";
 
 import { pluralColportores, type AmbitoResuelto } from "./modelo";
+import { NombreDelColportor, type AlAbrirFicha } from "./NombreDelColportor";
 import { etiquetaQuitar, TEXTO_QUITAR } from "./quitar-de-campania";
 
 /** «Quitar de la campaña» de una fila (HU-CAM-005); sin ella la fila no ofrece el botón. */
@@ -30,6 +31,8 @@ export function CabeceraDeGrupo({ nombre, cantidad, columnas }: { nombre: string
 
 function ZonaActual({ colportor }: { colportor: ColportorDeEquipo }) {
   const zona = colportor.zonaActual;
+  // A quien se quitó de la campaña no se le asigna zona: su última figura en «Zonas anteriores».
+  if (colportor.quitadoDeLaCampania) return <span className="text-tinta-suave">Ya no está en la campaña</span>;
   if (!zona) return <span className="text-tinta-suave">Sin zona</span>;
   return (
     <span className="flex min-w-0 flex-col">
@@ -60,7 +63,7 @@ function ZonasAnteriores({ colportor }: { colportor: ColportorDeEquipo }) {
  * las casas que registró en todas ellas. «Cambiar zona» y «Asignar zona» llevan a la vista 24; «Quitar de la campaña» abre la
  * doble confirmación (HU-CAM-005) cuando la fuente lo sabe hacer.
  */
-export function TablaZonas({ resuelto, alQuitar }: { resuelto: AmbitoResuelto; alQuitar?: AlQuitarDeCampania }) {
+export function TablaZonas({ resuelto, alQuitar, alAbrirFicha }: { resuelto: AmbitoResuelto; alQuitar?: AlQuitarDeCampania; alAbrirFicha?: AlAbrirFicha }) {
   return (
     <table aria-label="Zonas de cada colportor" className="w-full table-fixed border-collapse">
       <colgroup>
@@ -91,7 +94,7 @@ export function TablaZonas({ resuelto, alQuitar }: { resuelto: AmbitoResuelto; a
       </thead>
       <tbody>
         {resuelto.grupos.map((grupo) => (
-          <GrupoDeFilas key={grupo.clave} grupo={grupo} conCabecera={resuelto.conCabeceras} alQuitar={alQuitar} />
+          <GrupoDeFilas key={grupo.clave} grupo={grupo} conCabecera={resuelto.conCabeceras} alQuitar={alQuitar} alAbrirFicha={alAbrirFicha} />
         ))}
       </tbody>
     </table>
@@ -102,18 +105,25 @@ function GrupoDeFilas({
   grupo,
   conCabecera,
   alQuitar,
+  alAbrirFicha,
 }: {
   grupo: AmbitoResuelto["grupos"][number];
   conCabecera: boolean;
   alQuitar?: AlQuitarDeCampania;
+  alAbrirFicha?: AlAbrirFicha;
 }) {
   return (
     <>
       {conCabecera && <CabeceraDeGrupo nombre={grupo.nombre} cantidad={pluralColportores(grupo.colportores.length)} columnas={5} />}
       {grupo.colportores.map((c) => (
-        <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && !c.cuentaDadaDeBaja && "bg-superficie-calida")}>
+        <tr key={c.id} className={cn("min-h-12 border-b border-borde-suave text-cuerpo", c.zonaActual === null && !c.cuentaDadaDeBaja && !c.quitadoDeLaCampania && "bg-superficie-calida")}>
           <th scope="row" className="px-[18px] py-2.5 text-left align-middle font-semibold text-tinta">
-            <span className="block wrap-anywhere">{c.nombre}</span>
+            <NombreDelColportor id={c.id} nombre={c.nombre} alAbrirFicha={alAbrirFicha} />
+            {c.quitadoDeLaCampania && (
+              <span className="mt-1 flex text-mini font-normal text-tinta-suave">
+                En la campaña del {diaYMes(c.quitadoDeLaCampania.alta)} al {diaYMes(c.quitadoDeLaCampania.baja)}
+              </span>
+            )}
             {c.cuentaDadaDeBaja && <AvisoDeBaja nombre={c.nombre} baja={c.cuentaDadaDeBaja} className="mt-1 flex" />}
           </th>
           <td className="px-2 py-2.5 align-middle">
@@ -123,14 +133,22 @@ function GrupoDeFilas({
             <ZonasAnteriores colportor={c} />
           </td>
           <td className="px-2 py-2.5 text-right align-middle">
-            <span className="flex flex-col items-end">
-              <span className="font-mono">{c.casasRegistradas}</span>
-              {c.zonasAnteriores.length > 0 && <span className="text-[10.5px] text-tinta-suave">en todas sus zonas</span>}
-            </span>
+            {c.quitadoDeLaCampania ? (
+              // No se cuentan las casas de quien se quitó: sus casas siguen en el mapa de la campaña.
+              <span className="text-tinta-tenue">
+                <span aria-hidden>—</span>
+                <span className="sr-only">sin dato</span>
+              </span>
+            ) : (
+              <span className="flex flex-col items-end">
+                <span className="font-mono">{c.casasRegistradas}</span>
+                {c.zonasAnteriores.length > 0 && <span className="text-[10.5px] text-tinta-suave">en todas sus zonas</span>}
+              </span>
+            )}
           </td>
           <td className="px-[18px] py-2.5 text-right align-middle">
             <span className="flex flex-wrap items-center justify-end gap-2">
-              {alQuitar && (
+              {alQuitar && !c.quitadoDeLaCampania && (
                 <button
                   type="button"
                   data-foco={`quitar:${c.id}`}
@@ -141,7 +159,7 @@ function GrupoDeFilas({
                   {TEXTO_QUITAR}
                 </button>
               )}
-              {c.zonaActual === null ? (
+              {c.quitadoDeLaCampania ? null : c.zonaActual === null ? (
                 // Con la cuenta dada de baja no hay zona que asignar: lo que corresponde es decidir si se la quita de la campaña (#242).
                 c.cuentaDadaDeBaja ? null : <Link href="/ciudades" aria-label={`Asignar zona a ${c.nombre}`} className={CLASE_BOTON_PRIMARIO}>
                   Asignar zona

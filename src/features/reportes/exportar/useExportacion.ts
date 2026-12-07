@@ -46,9 +46,10 @@ export interface EstadoDeExportacion {
 }
 
 /** Lo que el servidor puede armar: días, semanas o meses. El rango libre y los colportores elegidos todavía no. */
-function pedidoDelInforme(contexto: ContextoDeExportacion): PedidoDeInforme | null {
+function pedidoDelInforme(contexto: ContextoDeExportacion, reporte: ReporteArmado): PedidoDeInforme | null {
   if (contexto.granularidad === "rango" || contexto.elegidos.length > 0) return null;
-  return { ambito: contexto.ambito, granularidad: contexto.granularidad };
+  // El informe sale con las columnas que se ven, en su orden (vista 32 · K · 06).
+  return { ambito: contexto.ambito, granularidad: contexto.granularidad, columnas: reporte.tabla.columnas.map((c) => c.clave) };
 }
 
 function motivoSinInforme(contexto: ContextoDeExportacion, enLinea: boolean): string | null {
@@ -95,7 +96,7 @@ export function useExportacion(reporte: ReporteArmado, contexto: ContextoDeExpor
   const exportar = useCallback(
     (formato: FormatoDeExportacion) => {
       if (enCurso.current || vacio) return;
-      const pedido = formato === "pdf" ? pedidoDelInforme(contexto) : null;
+      const pedido = formato === "pdf" ? pedidoDelInforme(contexto, reporte) : null;
       if (formato === "pdf" && (pedido === null || !enLinea)) return;
       enCurso.current = formato;
       setOcupado(formato);

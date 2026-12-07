@@ -1,4 +1,5 @@
 import type { CiudadDelDia, ColportorDelDia, EstadoJornada } from "@/datos/inicio";
+import { NombreDelColportor, type AlAbrirFicha } from "@/features/equipo/vista-33/NombreDelColportor";
 import {
   ETIQUETA_ESTADO,
   horasTexto,
@@ -31,14 +32,14 @@ function Cifra({ texto, vacia }: { texto: string; vacia: boolean }) {
   );
 }
 
-function FilaDeColportor({ colportor, ahora }: { colportor: ColportorDelDia; ahora: string }) {
+function FilaDeColportor({ colportor, ahora, alAbrirFicha }: { colportor: ColportorDelDia; ahora: string; alAbrirFicha?: AlAbrirFicha }) {
   const estilo = ESTILO_ESTADO[colportor.estado];
   const vacia = sinCifras(colportor);
   const ultimos = ultimosDatosTexto(colportor.ultimoPushAt, ahora);
   return (
     <tr className="h-[38px] border-b border-borde-suave text-cuerpo">
       <th scope="row" className="max-w-0 truncate px-[18px] text-left font-semibold" title={colportor.nombre}>
-        {colportor.nombre}
+        {alAbrirFicha ? <NombreDelColportor id={colportor.id} nombre={colportor.nombre} alAbrirFicha={alAbrirFicha} /> : colportor.nombre}
       </th>
       <td className={cn("px-3 text-chico font-semibold whitespace-nowrap", estilo.texto)}>
         <span className="inline-flex items-center gap-1.5">
@@ -78,7 +79,7 @@ const ENCABEZADO = "sticky top-0 z-[1] border-b border-borde bg-superficie py-2.
  * Los colportores de la elección. Con más de una ciudad, cada una abre con su cabecera («Rivera · 3 de 10 en jornada»).
  * La columna «Últimos datos» lleva el mismo formato y color en todas las filas, sin umbral ni alerta.
  */
-export function TablaDeColportores({ ciudades, ahora, titulo }: { ciudades: CiudadDelDia[]; ahora: string; titulo: string }) {
+export function TablaDeColportores({ ciudades, ahora, titulo, alAbrirFicha }: { ciudades: CiudadDelDia[]; ahora: string; titulo: string; alAbrirFicha?: AlAbrirFicha }) {
   const agrupar = ciudades.length > 1;
   const total = ciudades.reduce((n, c) => n + c.colportores.length, 0);
 
@@ -136,7 +137,7 @@ export function TablaDeColportores({ ciudades, ahora, titulo }: { ciudades: Ciud
               </tr>
             )}
             {ciudad.colportores.map((colportor) => (
-              <FilaDeColportor key={colportor.id} colportor={colportor} ahora={ahora} />
+              <FilaDeColportor key={colportor.id} colportor={colportor} ahora={ahora} alAbrirFicha={alAbrirFicha} />
             ))}
           </tbody>
         ))}

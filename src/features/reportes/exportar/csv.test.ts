@@ -5,14 +5,14 @@ import { crearHorasSimuladas } from "@/datos/reportes/simulado";
 import { AMBITO_TODAS, type Ambito } from "../horas/ambito";
 import { armarReporte } from "../horas/armado";
 import type { Granularidad } from "../horas/calculo";
-import { colportor, datosDePruebaConVentas, horasConstantes } from "../horas/datos-de-prueba";
+import { colportor, COLUMNAS_ANTERIORES, datosDePruebaConEmbudo, datosDePruebaConVentas, horasConstantes } from "../horas/datos-de-prueba";
 import { armarCsv, BOM_UTF8, celdaDeCifra, celdaDeTexto } from "./csv";
 
 const lineas = (csv: string) => csv.split("\r\n").slice(0, -1);
 const campos = (linea: string) => linea.split(",");
 
 function csvDe(ambito: Ambito, granularidad: Granularidad, datos = datosDePruebaConVentas(), porCobrar = false) {
-  return armarCsv(armarReporte(datos, ambito, granularidad, { porCobrar }));
+  return armarCsv(armarReporte(datos, ambito, granularidad, { porCobrar, columnas: COLUMNAS_ANTERIORES }));
 }
 
 describe("celdaDeTexto", () => {
@@ -96,7 +96,7 @@ describe("armarCsv · lo que está en pantalla es lo que se exporta", () => {
 
   it("un colportor: una fila por período, con las mismas cifras que la tabla", () => {
     const datos = datosDePruebaConVentas();
-    const reporte = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana");
+    const reporte = armarReporte(datos, { tipo: "colportor", colportorId: "ana" }, "semana", { columnas: COLUMNAS_ANTERIORES });
     const filas = lineas(armarCsv(reporte)).slice(1);
     const deLaTabla = reporte.tabla.filas.filter((f) => f.tipo === "fila");
 
@@ -167,5 +167,27 @@ describe("armarCsv · datos límite", () => {
 
   it("la marca de orden de bytes es la de UTF-8", () => {
     expect(BOM_UTF8).toBe("﻿");
+  });
+});
+
+describe("armarCsv · las cifras del embudo (vista 32 · K)", () => {
+  const reporte = () =>
+    armarReporte(datosDePruebaConEmbudo(), AMBITO_TODAS, "semana", { columnas: ["porcentajeRechazo", "visitas", "casas", "bonificables"] });
+
+  it("sale con las columnas que se ven, en su orden, con encabezados para la planilla", () => {
+    const csv = armarCsv(reporte());
+    expect(lineas(csv)[0]).toBe("Ciudad,Colportor,Período,% de rechazo,Visitas,Casas visitadas,Libros bonificables,Nota");
+  });
+
+  it("los porcentajes salen como número sin «%», y sin casas la celda va vacía (no 0)", () => {
+    const filas = lineas(armarCsv(reporte())).slice(1).map(campos);
+    expect(filas.find((f) => f[1] === "Ana Silva")?.slice(3, 7)).toEqual(["40", "66", "50", "6"]);
+    expect(filas.find((f) => f[1] === "Beto Techera")?.slice(3, 7)).toEqual(["", "0", "0", "0"]);
+  });
+
+  it("el promedio del grupo no entra al archivo: no es un colportor", () => {
+    const r = armarReporte(datosDePruebaConEmbudo(), AMBITO_TODAS, "semana", { promedioDelGrupo: true });
+    expect(lineas(armarCsv(r)).some((l) => l.includes("PROMEDIO"))).toBe(false);
+    expect(lineas(armarCsv(r))).toHaveLength(3);
   });
 });

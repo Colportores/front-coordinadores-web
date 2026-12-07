@@ -7,6 +7,8 @@ import { Layer, Marker, Source } from "react-map-gl/maplibre";
 
 import type { CasaDeCiudad, ZonaDeCiudad } from "@/datos/equipo/zonas";
 import { ESTADOS_VISUALES, estadoVisual, textoDeTipo } from "@/features/equipo/zonas/casas/estados";
+import { diaEnMontevideo } from "@/datos/cuentas/fechas";
+import { diaConSemana } from "@/lib/dias";
 import { fechaEnMontevideo } from "@/lib/momento";
 import { cn } from "@/lib/utils";
 import { PuntoDeCasa } from "@/features/equipo/zonas/casas/PuntoDeCasa";
@@ -56,6 +58,9 @@ export function CapaDeCasas({ casas, zonas, tocables, estado }: Props) {
   const ultimoCambio = fechaEnMontevideo(elegida?.ultimoCambio ?? null);
   const direccion = elegida?.direccion?.trim() || null;
   const registradaPor = elegida?.registradaPor?.trim() || null;
+  const deLaFicha = casas.tarjeta === "ficha";
+  // Ficha (33 · F · 01): «Última visita: lun 19/10», la fecha de la última visita a la casa (0224), no la del último cambio de estado; sin fecha no va la línea.
+  const diaDeLaUltimaVisita = elegida?.ultimaVisita ? diaEnMontevideo(elegida.ultimaVisita) : null;
   const ordenados = useMemo(() => enOrdenDeLectura(visibles), [visibles]);
   const botones = useRef(new Map<string, HTMLButtonElement>());
   const [activoElegido, setActivoElegido] = useState<string | null>(null);
@@ -150,18 +155,33 @@ export function CapaDeCasas({ casas, zonas, tocables, estado }: Props) {
             onClick={(e) => e.stopPropagation()}
             className="flex w-[250px] flex-col gap-1.5 rounded-lg border border-grafico-neutro bg-superficie px-3.5 py-3 shadow-lg"
           >
-            <div className="flex items-center gap-2">
-              <PuntoDeCasa estado={elegida.estado} lado={18} />
-              <span className="text-nav font-semibold text-tinta">{estadoVisual(elegida.estado).nombre}</span>
-            </div>
-            <span className="text-cuerpo wrap-anywhere text-tinta-2">
-              {textoDeTipo(elegida.tipo)}
-              {zonasDe(elegida, zonas)}
-            </span>
-            {/* Sin dirección o sin quien la registró (se dio de baja) no va la línea: nunca «Dirección: —». */}
-            {direccion === null ? null : <span className="text-chico wrap-anywhere text-tinta-2">Dirección: {direccion}</span>}
-            {registradaPor === null ? null : <span className="text-chico wrap-anywhere text-tinta-2">Registrada por {registradaPor}</span>}
-            {ultimoCambio === null ? null : <span className="text-chico text-tinta-suave">Último cambio: {ultimoCambio}</span>}
+            {deLaFicha ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <PuntoDeCasa estado={elegida.estado} lado={18} />
+                  <span className="text-nav font-semibold wrap-anywhere text-tinta">{direccion ?? "Sin dirección registrada"}</span>
+                </div>
+                <span className="text-cuerpo text-tinta-2">
+                  {estadoVisual(elegida.estado).nombre} · {textoDeTipo(elegida.tipo).toLowerCase()}
+                </span>
+                {diaDeLaUltimaVisita === null ? null : <span className="text-chico text-tinta-suave">Última visita: {diaConSemana(diaDeLaUltimaVisita)}</span>}
+              </>
+            ) : (
+              <>
+              <div className="flex items-center gap-2">
+                <PuntoDeCasa estado={elegida.estado} lado={18} />
+                <span className="text-nav font-semibold text-tinta">{estadoVisual(elegida.estado).nombre}</span>
+              </div>
+              <span className="text-cuerpo wrap-anywhere text-tinta-2">
+                {textoDeTipo(elegida.tipo)}
+                {zonasDe(elegida, zonas)}
+              </span>
+              {/* Sin dirección o sin quien la registró (se dio de baja) no va la línea: nunca «Dirección: —». */}
+              {direccion === null ? null : <span className="text-chico wrap-anywhere text-tinta-2">Dirección: {direccion}</span>}
+              {registradaPor === null ? null : <span className="text-chico wrap-anywhere text-tinta-2">Registrada por {registradaPor}</span>}
+              {ultimoCambio === null ? null : <span className="text-chico text-tinta-suave">Último cambio: {ultimoCambio}</span>}
+              </>
+            )}
           </div>
         </Marker>
       ) : null}

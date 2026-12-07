@@ -80,28 +80,52 @@ describe("diferenciaDeRecepcion: lo que llegó tarde (#233)", () => {
     expect(diferenciaDeRecepcion(decidido("DESCONTADA", 2))).toMatchObject({ unidadesSiguenFaltando: 0, montoSigueFaltando: 0, unidadesLlegaronTarde: 2 });
   });
 
-  it("no pasa de lo que faltó, ignora lo que no es un entero positivo y no cuenta sin una decisión", () => {
+  it("no pasa de lo que faltó y ignora lo que no es un entero positivo", () => {
     expect(diferenciaDeRecepcion(decidido("EN_ESPERA", 50))?.unidadesLlegaronTarde).toBe(2);
     expect(diferenciaDeRecepcion(decidido("EN_ESPERA", -1))?.unidadesLlegaronTarde).toBe(0);
     expect(diferenciaDeRecepcion(decidido("EN_ESPERA", null))?.unidadesLlegaronTarde).toBe(0);
     expect(diferenciaDeRecepcion(decidido("EN_ESPERA", Number.NaN))?.unidadesLlegaronTarde).toBe(0);
-    const sinDecision = { ...decidido("EN_ESPERA", 2), decisionDeLaDiferencia: null };
-    expect(diferenciaDeRecepcion(sinDecision)).toMatchObject({ unidadesLlegaronTarde: 0, unidadesSiguenFaltando: 2 });
+  });
+
+  it("cuenta también lo que llegó antes de que la coordinadora decidiera («Llegó antes», #241): lo que se decide es lo que sigue faltando", () => {
+    const sinDecision = (tarde: number | null): PedidoDeColportor => ({ ...decidido("EN_ESPERA", tarde), decisionDeLaDiferencia: null });
+    expect(diferenciaDeRecepcion(sinDecision(1))).toMatchObject({ unidadesFaltan: 2, unidadesLlegaronTarde: 1, unidadesSiguenFaltando: 1, montoLlegoTarde: 1980, montoSigueFaltando: 1980 });
+    expect(diferenciaDeRecepcion(sinDecision(2))).toMatchObject({ unidadesLlegaronTarde: 2, unidadesSiguenFaltando: 0, montoSigueFaltando: 0 });
+    expect(diferenciaDeRecepcion(sinDecision(null))).toMatchObject({ unidadesLlegaronTarde: 0, unidadesSiguenFaltando: 2, montoSigueFaltando: 3960 });
   });
 });
 
 describe("decidirDiferencia simulada (#227)", () => {
-  it("descontar devuelve lo que baja la deuda y esperar, cero; una vez decidido no se cambia", async () => {
+  it("descontar devuelve lo que baja la deuda y esperar, cero; esperar no es definitivo pero descontar sí (#241)", async () => {
     const datos = crearDatosDePedidosSimulados(AHORA);
     const a = crearAccionesSimuladas(datos);
     const esperar = await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "esperar" });
     expect(esperar).toMatchObject({ ok: true, valor: { decision: "EN_ESPERA", montoDescontado: 0 } });
-    const despues = await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" });
-    expect(despues).toMatchObject({ ok: false, causa: "rechazado" });
+    // Esperar otra vez no cambia nada; descontar sí se puede (esperaba y no llegó).
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "esperar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({ ok: true, valor: { decision: "DESCONTADA", montoDescontado: 3960 } });
+    // Lo descontado no se cambia.
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({ ok: false, causa: "rechazado" });
+    expect(await a.decidirDiferencia?.({ pedidoId: "pedido-210", accion: "esperar" })).toMatchObject({ ok: false, causa: "rechazado" });
     expect(await crearAccionesSimuladas(datos).decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({
       ok: true,
       valor: { decision: "DESCONTADA", montoDescontado: 3960 },
     });
+  });
+
+  it("descuenta solo lo que sigue faltando, y si ya llegó todo no hay nada que descontar (#241)", async () => {
+    const datos = crearDatosDePedidosSimulados(AHORA);
+    const conTarde = (tarde: number) => ({
+      ...datos,
+      pedidos: datos.pedidos.map((p) =>
+        p.id === "pedido-210" ? { ...p, decisionDeLaDiferencia: { decision: "EN_ESPERA" as const, decididaEn: null }, lineas: p.lineas.map((l) => ({ ...l, cantidadLlegadaTarde: tarde })) } : p,
+      ),
+    });
+    expect(await crearAccionesSimuladas(conTarde(1)).decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({
+      ok: true,
+      valor: { decision: "DESCONTADA", montoDescontado: 1980 },
+    });
+    expect(await crearAccionesSimuladas(conTarde(2)).decidirDiferencia?.({ pedidoId: "pedido-210", accion: "descontar" })).toMatchObject({ ok: false, causa: "rechazado" });
   });
 
   it("rechaza un pedido que no existe, uno sin diferencia y una acción que no es ninguna de las dos", async () => {

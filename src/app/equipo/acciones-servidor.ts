@@ -1,4 +1,5 @@
 import { fuenteEquipo } from "@/datos/equipo";
+import { pedirFichaDeLaSesion } from "@/datos/equipo/ficha/sesion";
 import type { AccionesEquipo } from "@/features/equipo/vista-33/acciones";
 
 /**
@@ -41,6 +42,16 @@ export function crearAccionesEquipo(campaniaId: string): AccionesEquipo {
       // La vista no ofrece el botón si la fuente no lo sabe hacer (`sePuedeQuitar`); esto cubre un pedido armado a mano.
       if (!quitar) return { ok: false, mensaje: "Todavía no se puede quitar a alguien de la campaña desde el panel." };
       return quitar.call(fuenteEquipo, campaniaId, colportorId);
+    },
+    async quitadosDeLaCampania() {
+      "use server";
+      const leer = fuenteEquipo.quitadosDeLaCampania;
+      if (!leer) return { ok: false, causa: "error" };
+      return leer.call(fuenteEquipo, campaniaId);
+    },
+    async obtenerFicha(colportor) {
+      "use server";
+      return pedirFichaDeLaSesion(colportor);
     },
   };
 }

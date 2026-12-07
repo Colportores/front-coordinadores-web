@@ -21,6 +21,8 @@ const colportor = (id: string, extra: Record<string, unknown> = {}) => ({
   ventas: 2,
   monto_total: 435000,
   ultimo_push_at: "2026-10-21T13:28:00+00:00",
+  // 0224: cuándo empezó su jornada abierta.
+  jornada_desde: "2026-10-21T11:40:00+00:00",
   ...extra,
 });
 
@@ -72,6 +74,114 @@ function lecturas(cambios: Record<string, Respuesta> = {}) {
 const sinElegir = async () => null;
 
 describe("fuente de Inicio contra las RPC", () => {
+  describe("jornada_desde (migración 0224, #254)", () => {
+    const sinLaClave = (fila: Record<string, unknown>) => {
+      const { jornada_desde: _quitada, ...resto } = fila;
+      void _quitada;
+      return resto;
+    };
+
+    it("lee cuándo empezó la jornada abierta de cada colportor, con zona o sin ella; sin jornada es null", async () => {
+      const base = tablero();
+      const respuesta = tablero({
+        ciudades: [base.ciudades[0], { ...base.ciudades[1], colportores: [colportor("u-1"), colportor("u-2", { estado: "FINALIZADA", jornada_desde: null })] }],
+        sin_zona: [{ ...base.sin_zona[0], jornada_desde: "2026-10-21T12:10:00+00:00" }],
+      });
+      const { cliente } = lecturas({ tablero_de_inicio: respuesta });
+
+      const resultado = await crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero();
+
+      expect(resultado?.ciudades[1].colportores.map((c) => c.jornadaDesde)).toEqual(["2026-10-21T11:40:00+00:00", null]);
+      expect(resultado?.sinZona[0].jornadaDesde).toBe("2026-10-21T12:10:00+00:00");
+    });
+
+    it("una base anterior (sin la clave) no tiene hora de inicio que decir", async () => {
+      const base = tablero();
+      const respuesta = tablero({ ciudades: [base.ciudades[0], { ...base.ciudades[1], colportores: [sinLaClave(colportor("u-1"))] }] });
+      const { cliente } = lecturas({ tablero_de_inicio: respuesta });
+
+      const resultado = await crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero();
+
+      expect(resultado?.ciudades[1].colportores[0].jornadaDesde).toBeNull();
+    });
+
+    it("una hora que no es un texto es una respuesta inesperada", async () => {
+      const base = tablero();
+      const respuesta = tablero({ ciudades: [base.ciudades[0], { ...base.ciudades[1], colportores: [colportor("u-1", { jornada_desde: 1760000000 })] }] });
+      const { cliente } = lecturas({ tablero_de_inicio: respuesta });
+
+      await expect(crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero()).rejects.toThrow(/jornada_desde/);
+    });
+  });
+
+  describe("meta_libros y avance_libros (migración 0220, #249)", () => {
+    const conMetas = (total: Record<string, unknown>, rivera: Record<string, unknown>, bellaUnion: Record<string, unknown> = {}) => {
+      const base = tablero();
+      return tablero({
+        total: { ...base.total, ...total },
+        ciudades: [
+          { ...base.ciudades[0], ...bellaUnion },
+          { ...base.ciudades[1], ...rivera },
+        ],
+      });
+    };
+    const leer = async (respuesta: unknown) => {
+      const { cliente } = lecturas({ tablero_de_inicio: respuesta });
+      const resultado = await crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero();
+      return resultado!;
+    };
+
+    it("lee la meta y el avance de la campaña y de cada ciudad", async () => {
+      const resultado = await leer(
+        conMetas({ meta_libros: 300, avance_libros: 186 }, { meta_libros: 180, avance_libros: 33 }, { meta_libros: 120, avance_libros: 153 }),
+      );
+
+      expect(resultado.meta).toEqual({ metaLibros: 300, avanceLibros: 186 });
+      expect(resultado.ciudades.map((c) => [c.nombre, c.meta])).toEqual([
+        ["Bella Unión", { metaLibros: 120, avanceLibros: 153 }],
+        ["Rivera", { metaLibros: 180, avanceLibros: 33 }],
+      ]);
+    });
+
+    it("null (nadie tiene meta) y las claves ausentes (base sin la 0220) son «sin meta»", async () => {
+      const conNulos = await leer(conMetas({ meta_libros: null, avance_libros: null }, { meta_libros: null, avance_libros: null }));
+      expect(conNulos.meta).toBeNull();
+      expect(conNulos.ciudades.map((c) => c.meta)).toEqual([null, null]);
+
+      const sinClaves = await leer(tablero());
+      expect(sinClaves.meta).toBeNull();
+      expect(sinClaves.ciudades.map((c) => c.meta)).toEqual([null, null]);
+    });
+
+    it("la ciudad sin meta no arrastra a la que sí la tiene", async () => {
+      const resultado = await leer(conMetas({ meta_libros: 180, avance_libros: 0 }, { meta_libros: 180, avance_libros: 0 }, { meta_libros: null, avance_libros: null }));
+
+      expect(resultado.ciudades.map((c) => c.meta)).toEqual([null, { metaLibros: 180, avanceLibros: 0 }]);
+    });
+
+    it("una meta que no es mayor que cero, o sin avance, no es meta (nada de dividir por cero)", async () => {
+      const resultado = await leer(conMetas({ meta_libros: 0, avance_libros: 5 }, { meta_libros: 100, avance_libros: null }));
+
+      expect(resultado.meta).toBeNull();
+      expect(resultado.ciudades[1].meta).toBeNull();
+    });
+
+    it("un valor que no es número ni null rompe la lectura (no se pinta un porcentaje inventado)", async () => {
+      const { cliente } = lecturas({ tablero_de_inicio: conMetas({}, { meta_libros: "180", avance_libros: 3 }) });
+
+      await expect(crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero()).rejects.toBeInstanceOf(RespuestaInesperada);
+    });
+
+    it("para un día anterior pide p_fecha y lee lo que la base cuenta hasta ese día", async () => {
+      const { cliente, llamarRpc } = lecturas({ tablero_de_inicio: conMetas({ meta_libros: 230, avance_libros: 19 }, { meta_libros: 230, avance_libros: 19 }) });
+
+      const resultado = await crearFuenteInicioRpc(cliente, sinElegir).obtenerTablero({ fecha: "2026-10-20" });
+
+      expect(llamarRpc).toHaveBeenCalledWith("tablero_de_inicio", { p_campania_id: CAMPANIA, p_fecha: "2026-10-20" });
+      expect(resultado?.meta).toEqual({ metaLibros: 230, avanceLibros: 19 });
+    });
+  });
+
   it("lee el día de la campaña elegida y le suma el departamento de cada ciudad", async () => {
     const { cliente, llamarRpc } = lecturas();
 
@@ -84,12 +194,14 @@ describe("fuente de Inicio contra las RPC", () => {
       fecha: "2026-10-21",
       esHoy: true,
       calculadoA: "2026-10-21T13:40:00+00:00",
+      meta: null,
       ciudades: [
-        { id: BELLA_UNION, nombre: "Bella Unión", departamento: "Artigas", colportores: [] },
+        { id: BELLA_UNION, nombre: "Bella Unión", departamento: "Artigas", meta: null, colportores: [] },
         {
           id: RIVERA,
           nombre: "Rivera",
           departamento: "Rivera",
+          meta: null,
           colportores: [
             {
               id: "u-1",
@@ -100,11 +212,12 @@ describe("fuente de Inicio contra las RPC", () => {
               ventas: 2,
               montoCentavos: 435000,
               ultimoPushAt: "2026-10-21T13:28:00+00:00",
+              jornadaDesde: "2026-10-21T11:40:00+00:00",
             },
           ],
         },
       ],
-      sinZona: [{ id: "u-9", nombre: "Rocío Benítez", estado: "sin-iniciar", deBaja: false, inscriptoAt: "2026-10-21T14:02:00+00:00", ultimoPushAt: null }],
+      sinZona: [{ id: "u-9", nombre: "Rocío Benítez", estado: "sin-iniciar", deBaja: false, inscriptoAt: "2026-10-21T14:02:00+00:00", ultimoPushAt: null, jornadaDesde: null }],
       pendientes: [],
     });
     expect(llamarRpc).toHaveBeenCalledWith("tablero_de_inicio", { p_campania_id: CAMPANIA, p_fecha: null });

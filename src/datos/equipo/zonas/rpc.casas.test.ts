@@ -53,6 +53,7 @@ describe("casasDeLaCiudad (casas_de_la_ciudad, vista 24)", () => {
       tipo: "CASA",
       estado: "ENTREGA_Y_COBRANZA_PENDIENTE",
       ultimoCambio: null,
+      ultimaVisita: null,
       zonaIds: [],
       direccion: null,
       registradaPor: null,
@@ -64,7 +65,7 @@ describe("casasDeLaCiudad (casas_de_la_ciudad, vista 24)", () => {
 
     const [casa] = await fuente.casasDeLaCiudad(CAMPANIA, CIUDAD);
 
-    expect(Object.keys(casa).sort()).toEqual(["direccion", "estado", "id", "lat", "lon", "registradaPor", "tipo", "ultimoCambio", "zonaIds"]);
+    expect(Object.keys(casa).sort()).toEqual(["direccion", "estado", "id", "lat", "lon", "registradaPor", "tipo", "ultimaVisita", "ultimoCambio", "zonaIds"]);
   });
 
   it("la zona de la casa: una sola si cae en una, ninguna si no cae en ninguna", async () => {
@@ -115,6 +116,25 @@ describe("casasDeLaCiudad (casas_de_la_ciudad, vista 24)", () => {
     const casas = await fuente.casasDeLaCiudad(CAMPANIA, CIUDAD);
 
     expect(casas.map((c) => c.ultimoCambio)).toEqual(["2026-10-18T21:30:00+00:00", null, null]);
+  });
+
+  it("lee la fecha de la última visita (ultima_visita, 0224) aparte del último cambio; sin la columna (una base anterior) o sin visitas queda nula", async () => {
+    const { fuente } = clienteCon(() => [
+      fila(1, "VENTA_COMPLETA", { ultimo_cambio: "2026-10-18T21:30:00+00:00", ultima_visita: "2026-10-19T15:20:00+00:00" }),
+      fila(2, "RECHAZO", { ultima_visita: null }),
+      fila(3, "RECHAZO"),
+    ]);
+
+    const casas = await fuente.casasDeLaCiudad(CAMPANIA, CIUDAD);
+
+    expect(casas.map((c) => c.ultimaVisita)).toEqual(["2026-10-19T15:20:00+00:00", null, null]);
+    expect(casas[0].ultimoCambio).toBe("2026-10-18T21:30:00+00:00");
+  });
+
+  it("una última visita que no es un texto es una respuesta inesperada", async () => {
+    const { fuente } = clienteCon(() => [fila(1, "VENTA_COMPLETA", { ultima_visita: 1760736600 })]);
+
+    await expect(fuente.casasDeLaCiudad(CAMPANIA, CIUDAD)).rejects.toBeInstanceOf(RespuestaInesperada);
   });
 
   it("una fecha que no es un texto es una respuesta inesperada, no un «sin fecha»", async () => {

@@ -100,7 +100,7 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
   PE006: "Lo que no llegó se decide cuando la colportora confirma lo recibido, y este pedido todavía no lo está. Recargá la lista para ver cómo quedó.",
   PE007: "A este pedido no le falta nada: llegó todo lo autorizado. Recargá la lista para ver cómo quedó.",
   PE008: "Elegí qué hacer con lo que no llegó: descontarlo de la deuda o esperar a que llegue.",
-  PE009: "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, avisale a un administrador.",
+  PE009: "Ya se descontó lo que no llegó de este pedido y no se cambia. Si llegó después, la colportora lo confirma en su teléfono y vuelve a su deuda.",
   TR001: "La transferencia no existe o no es de colportores de tus campañas. Recargá la lista de transferencias.",
   TR002: "Esta transferencia ya no está por autorizar: otra persona la decidió. Recargá la lista para ver cómo quedó.",
   TR003: "Quien da no tiene el stock completo para esta transferencia. Rechazala con un motivo, o esperá a que tenga los libros.",
@@ -260,16 +260,20 @@ function altaDelCoordinadorDe(rpc: string, fila: Objeto): Pick<PedidoDeColportor
 /**
  * Lo que llegó tarde del pedido (0217, backend-supabase#341): la hora de la última llegada es la más reciente `recibido_tarde_en`
  * de las líneas con algo llegado (la hora del teléfono, decisión P3 de #342) y lo que volvió a la deuda es `monto_devuelto` tal
- * cual lo guarda la base (centavos → pesos), nunca unidades × costo. Una base sin la 0217 no trae las columnas: no se agrega nada.
+ * cual lo guarda la base (centavos → pesos), nunca unidades × costo; null con algo llegado es 0. Una base sin la 0217 no trae las columnas: no se agrega nada.
  */
 function llegadaTardeDe(rpc: string, fila: Objeto, rpcLineas: string, lineas: readonly Objeto[]): Pick<PedidoDeColportor, "llegoTardeEn" | "montoDevueltoALaDeuda"> {
   let ultima: string | null = null;
+  let llegoAlgo = false;
   for (const l of lineas) {
     const cuando = instanteONulo(rpcLineas, l, "recibido_tarde_en");
     const cantidad = l.cantidad_recibida_tarde === null || l.cantidad_recibida_tarde === undefined ? 0 : entero(rpcLineas, l, "cantidad_recibida_tarde");
+    if (cantidad > 0) llegoAlgo = true;
     if (cuando !== null && cantidad > 0 && (ultima === null || Date.parse(cuando) > Date.parse(ultima))) ultima = cuando;
   }
-  const devuelto = pesosONulo(rpc, fila, "monto_devuelto");
+  // Con algo llegado, la base (0217) deja `monto_devuelto` en null cuando nada volvió a la deuda («null = nada volvió»): es el caso de
+  // lo que llegó ANTES de descontar (#241). Es 0, no «lo que llegó»; sin nada llegado no se agrega nada (una base sin la 0217 tampoco).
+  const devuelto = pesosONulo(rpc, fila, "monto_devuelto") ?? (llegoAlgo ? 0 : null);
   return {
     ...(ultima === null ? {} : { llegoTardeEn: ultima }),
     ...(devuelto === null ? {} : { montoDevueltoALaDeuda: devuelto }),
@@ -495,7 +499,8 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
       if (!fila) throw new RespuestaInesperada(rpc, "no devolvió ninguna fila");
       return { fila };
     } catch (error) {
-      if (esRechazo(error)) return rechazada(textoDelRechazo(error, alternativa));
+      // PE009: lo que no llegó ya se descontó (otra coordinadora): la vista lo vuelve a leer (#241).
+      if (esRechazo(error)) return { ...rechazada(textoDelRechazo(error, alternativa)), ...(error.codigo === "PE009" ? { yaDecidido: true } : {}) };
       if (esSesionVencidaDeLaBase(error)) return rechazada(MENSAJE_SESION_VENCIDA);
       throw error;
     }
@@ -619,6 +624,21 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
           montoDescontado: pesosONulo(rpc, respuesta.fila, "monto_descontado") ?? 0,
         },
       };
+    },
+
+    async releerPedido(pedidoId: string): Promise<ResultadoDeAccion<PedidoDeColportor>> {
+      if (typeof pedidoId !== "string" || !UUID.test(pedidoId)) return rechazada(NO_EXISTE);
+      const campania = await campaniaProvisoria(cliente, await campaniaElegida());
+      if (!campania) return rechazada(NO_EXISTE);
+      const rpc = "pedidos_de_campania";
+      const fila = listaCompleta(rpc, await cliente.llamarRpc(rpc, { p_campania_id: campania.id })).find((f) => f.pedido_id === pedidoId);
+      if (!fila) return rechazada(NO_EXISTE);
+      try {
+        return { ok: true, valor: await detalleDePedido(cliente, { fila, id: pedidoId }) };
+      } catch (error) {
+        if (esRechazo(error)) return rechazada(NO_EXISTE);
+        throw error;
+      }
     },
 
     async editarLimite(limite, campaniaId) {

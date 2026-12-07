@@ -23,7 +23,7 @@ import { SelectorDeCampania } from "./SelectorDeCampania";
  * y los `tabIndex={0}` que quedan (regiones con scroll) siguen alcanzables. axe en jsdom no mide contraste ni scroll real.
  */
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => null }));
 
 async function violaciones(raiz: Element) {
   const r = await axe.run(raiz, {
