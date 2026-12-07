@@ -2,6 +2,7 @@ import type {
   AccionesPedidos,
   CantidadAutorizada,
   CiudadDePedidos,
+  ColportorParaPedir,
   CuentaDelColportor,
   DatosDePedidos,
   DecisionDeDiferencia,
@@ -13,12 +14,16 @@ import type {
   FuenteDatosPedidos,
   LineaDeTransferencia,
   LineaDeUnPedido,
+  ParaCargarPedido,
+  PedidoCargado,
   PedidoDeColportor,
+  PedidoNuevo,
+  ProductoParaPedir,
   ResultadoDeAccion,
   SolicitudResuelta,
   TransferenciaDeStock,
 } from "@/datos/stock/pedidos/contrato";
-import { LIMITE_DE_DEUDA_MAXIMO } from "@/datos/stock/pedidos/contrato";
+import { LIMITE_DE_DEUDA_MAXIMO, MAXIMO_DE_LA_NOTA_DEL_PEDIDO, MAXIMO_DE_UNIDADES_POR_PRODUCTO } from "@/datos/stock/pedidos/contrato";
 import { campaniaProvisoria } from "@/datos/supabase/campania-provisoria";
 import { causaDe, ErrorSupabase, type ClienteRpc } from "@/datos/supabase/cliente";
 import { llamarRpcPorPaginas } from "@/datos/supabase/paginas";
@@ -47,7 +52,12 @@ import { MENSAJE_SESION_VENCIDA } from "@/lib/mensajes";
  * Lo que llegó tarde (#235, backend-supabase#341, 0217): `pedido_lineas` trae `cantidad_recibida_tarde` y `recibido_tarde_en` de cada línea
  * (`falta_llegar` no se usa: el panel lo calcula de lo que faltó) y `pedidos_de_campania` trae `monto_devuelto`, lo que volvió a la deuda.
  *
- * Escrituras: `autorizar_pedido` (con las cantidades de «Reducir»), `rechazar_pedido`, `autorizar_transferencia`,
+ * El alta del coordinador (#248, backend-supabase#350, 0221): `pedidos_de_campania` trae también los `BORRADOR` que cargó quien llama
+ * (con `origen = COORDINADOR` y `nota`), y `colportores_para_pedir` y `productos_para_pedir` dicen a quién y qué se puede pedir (con
+ * ellas la vista ofrece «+ Cargar pedido» y, de paso, lee el límite de deuda de la campaña). Si la base todavía no las tiene (o falla
+ * esa lectura), la bandeja sigue como estaba y «+ Cargar pedido» queda como acción no disponible: nunca se cae la página por eso.
+ *
+ * Escrituras: `cargar_pedido_a_nombre_del_colportor`, `eliminar_borrador_de_pedido`, `autorizar_pedido` (con las cantidades de «Reducir»), `rechazar_pedido`, `autorizar_transferencia`,
  * `rechazar_transferencia`, `definir_limite_de_deuda_de_campania` y `decidir_lo_que_no_llego` (descontar o esperar). Un rechazo de la regla vuelve con su texto (el `message` de la
  * base ya está escrito para la persona); la sesión vencida vuelve como resultado, con su aviso (#41); una caída de la red, un 5xx
  * o un 429 siguen como excepción, que la vista muestra como «sin conexión».
@@ -65,6 +75,7 @@ const CUENTA_SIN_NOMBRE = "Colportor sin nombre";
 const MAX_MOTIVO = 500;
 
 const ESTADOS_DE_PEDIDO: Readonly<Record<string, EstadoDePedido>> = {
+  BORRADOR: "BORRADOR",
   PENDIENTE_AUTORIZACION: "POR_AUTORIZAR",
   AUTORIZADO: "AUTORIZADO",
   DESPACHADO: "DESPACHADO",
@@ -95,6 +106,10 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
   TR003: "Quien da no tiene el stock completo para esta transferencia. Rechazala con un motivo, o esperá a que tenga los libros.",
   TR004: "Escribí el motivo del rechazo (hasta 500 caracteres) para que el colportor sepa qué corregir.",
   TR005: "No se puede valorar esta transferencia: falta el costo de la casa editora de algún producto. Avisá al equipo.",
+  PE010: "Este colportor no está inscripto en una campaña tuya que siga abierta, así que no se le puede cargar un pedido. Elegí otro colportor.",
+  PE011: "Alguna línea del pedido no sirve: agregá al menos un producto, una sola línea por producto y de 1 a 9.999 unidades de cada uno.",
+  PE012: "La nota pasa de 500 caracteres. Acortala y volvé a intentar.",
+  PE013: "Este pedido ya no es un borrador: ya se autorizó o siguió su camino. Recargá la lista para ver cómo quedó.",
   CZ001: "La campaña no existe. Elegí otra campaña en la barra de arriba.",
   CZ011: "La campaña ya terminó y su límite de deuda queda como estaba. Elegí una campaña en curso.",
   "22023": "El límite de deuda no puede ser negativo. Escribí un monto de cero o más, o quitá el límite.",
@@ -103,6 +118,8 @@ const TEXTO_DEL_RECHAZO: Readonly<Record<string, string>> = {
 /** 42501 sin un texto propio de la base (el `permission denied` de PostgreSQL). */
 const SIN_PERMISO = "Solo el coordinador de la campaña o un administrador puede decidir pedidos y transferencias. Entrá con la cuenta del coordinador de esta campaña.";
 const NO_SE_GUARDO = "No pudimos guardar la decisión. Probá de nuevo; si sigue igual, avisá al equipo.";
+const NO_SE_CARGO = "No pudimos cargar el pedido. Probá de nuevo; si sigue igual, avisá al equipo.";
+const NO_SE_ELIMINO = "No pudimos eliminar el borrador. Probá de nuevo; si sigue igual, avisá al equipo.";
 const NO_SE_GUARDO_LA_DIFERENCIA = "No pudimos guardar qué pasa con lo que no llegó. Probá de nuevo; si sigue igual, avisá al equipo.";
 const NO_SE_GUARDO_EL_LIMITE = "No pudimos guardar el límite. Probá de nuevo; si sigue igual, avisá al equipo.";
 const NO_EXISTE = "No encontramos ese pedido o esa transferencia. Recargá la lista y probá de nuevo.";
@@ -207,7 +224,7 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
     ciudadId: cadenaONula(rpc, fila, "ciudad_id"),
     estado,
     enviadoEn: instante(rpc, fila, "fecha_pedido"),
-    resueltoEn: estado === "POR_AUTORIZAR" ? null : (instanteDeLaEntrega(rpc, fila, estado) ?? instanteONulo(rpc, fila, "decidido_en")),
+    resueltoEn: estado === "POR_AUTORIZAR" || estado === "BORRADOR" ? null : (instanteDeLaEntrega(rpc, fila, estado) ?? instanteONulo(rpc, fila, "decidido_en")),
     motivoDeRechazo: estado === "RECHAZADO" ? motivo : null,
     lineas: lineasLeidas.map((l): LineaDeUnPedido => {
       const autorizada = l.cantidad_autorizada === null || l.cantidad_autorizada === undefined ? null : entero(rpcLineas, l, "cantidad_autorizada");
@@ -224,9 +241,19 @@ async function detalleDePedido(cliente: ClienteRpc, { fila, id }: FilaDePedido):
       };
     }),
     cuenta: cuentaDe(rpcContexto, filaContexto),
+    ...altaDelCoordinadorDe(rpc, fila),
     stock: lineasLeidas.map((l) => ({ nombre: cadena(rpcLineas, l, "producto_nombre"), cantidad: entero(rpcLineas, l, "stock") })),
     ...(decisionDelFaltante === null ? {} : { decisionDeLaDiferencia: { decision: decisionDelFaltante, decididaEn: null } }),
     ...llegadaTardeDe(rpc, fila, rpcLineas, lineasLeidas),
+  };
+}
+
+/** Lo que carga el coordinador a nombre del colportor (`origen = COORDINADOR` y su `nota`, 0221): lo armó la colportora si no. */
+function altaDelCoordinadorDe(rpc: string, fila: Objeto): Pick<PedidoDeColportor, "cargadoPorElCoordinador" | "nota"> {
+  const nota = cadenaONula(rpc, fila, "nota");
+  return {
+    ...(fila.origen === "COORDINADOR" ? { cargadoPorElCoordinador: true } : {}),
+    ...(nota === null ? {} : { nota }),
   };
 }
 
@@ -304,6 +331,62 @@ async function detalleDeTransferencia(cliente: ClienteRpc, fila: Objeto): Promis
   };
 }
 
+/** El stock de un colportor como lo manda `colportores_para_pedir`: `[{producto_id, nombre, cantidad}]`. Una forma que no es esa no se adivina. */
+function stockDe(rpc: string, fila: Objeto): ColportorParaPedir["stock"] {
+  const lista = fila.stock;
+  if (!Array.isArray(lista)) throw new RespuestaInesperada(rpc, "`stock` no es una lista");
+  return filas(rpc, lista).map((x) => ({ nombre: cadena(rpc, x, "nombre"), cantidad: entero(rpc, x, "cantidad") }));
+}
+
+/** En la base solo `REVISTAS` son revistas: el resto (bonificables, misioneros, espirituales, material) se pide como libro. */
+const categoriaDeProducto = (categoria: string): ProductoParaPedir["categoria"] => (categoria === "REVISTAS" ? "REVISTA" : "LIBRO");
+
+/**
+ * A quién y qué se puede pedir (0221): `colportores_para_pedir` y `productos_para_pedir`. Sin ninguna de las dos (la base no las tiene
+ * todavía, el permiso no alcanza o la lectura falla) devuelve `null` y la vista deja «+ Cargar pedido» como acción no disponible:
+ * esta lectura nunca tira abajo la bandeja. `limiteDeDeuda` es el de la campaña (`null` = sin límite) y solo se lee si hay a quién pedirle.
+ */
+async function leerParaCargar(
+  cliente: ClienteRpc,
+  campaniaId: string,
+): Promise<{ para: ParaCargarPedido; limiteDeDeuda: number | null; limiteLeido: boolean; ciudades: Objeto[] } | null> {
+  try {
+    const [colportoresLeidos, productosLeidos] = await Promise.all([
+      cliente.llamarRpc("colportores_para_pedir", { p_campania_id: campaniaId }),
+      cliente.llamarRpc("productos_para_pedir", {}),
+    ]);
+    const rpc = "colportores_para_pedir";
+    const filasDeColportores = listaCompleta(rpc, colportoresLeidos);
+    const colportores = filasDeColportores.map(
+      (f): ColportorParaPedir => ({
+        id: cadena(rpc, f, "colportor_id"),
+        nombre: nombreVisible(cadenaONula(rpc, f, "nombre") ?? "", cadenaONula(rpc, f, "apellido") ?? "", CUENTA_SIN_NOMBRE),
+        ciudadId: cadenaONula(rpc, f, "ciudad_id"),
+        cuenta: cuentaDe(rpc, f),
+        stock: stockDe(rpc, f),
+      }),
+    );
+    const rpcProductos = "productos_para_pedir";
+    const productos = listaCompleta(rpcProductos, productosLeidos).map(
+      (f): ProductoParaPedir => ({
+        id: cadena(rpcProductos, f, "producto_id"),
+        nombre: cadena(rpcProductos, f, "nombre"),
+        categoria: categoriaDeProducto(cadena(rpcProductos, f, "categoria")),
+        costoUnitario: pesos(rpcProductos, f, "precio_base_compra"),
+      }),
+    );
+    const primera = filasDeColportores[0];
+    return {
+      para: { colportores, productos },
+      limiteDeDeuda: primera ? pesosONulo(rpc, primera, "limite_deuda") : null,
+      limiteLeido: primera !== undefined,
+      ciudades: filasDeColportores,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resuelve `tarea` para cada elemento de a `DETALLES_A_LA_VEZ`. Un elemento que la base rechaza (ya no existe, ya no se puede
  * ver) queda afuera; cualquier otra falla corta todo.
@@ -355,8 +438,11 @@ export function crearFuentePedidosRpc(cliente: ClienteRpc, campaniaElegida: () =
       );
       const filasDeTransferencias = listaCompleta("transferencias_de_campania", transferenciasLeidas);
 
-      const pedidos = await enTandas(filasDePedidos, (f) => detalleDePedido(cliente, f));
-      const transferencias = await enTandas(filasDeTransferencias, (f) => detalleDeTransferencia(cliente, f));
+      const [pedidos, transferencias, paraCargar] = await Promise.all([
+        enTandas(filasDePedidos, (f) => detalleDePedido(cliente, f)),
+        enTandas(filasDeTransferencias, (f) => detalleDeTransferencia(cliente, f)),
+        leerParaCargar(cliente, campania.id),
+      ]);
 
       const ciudades = new Map<string, CiudadDePedidos>();
       for (const c of ciudadesLeidas) {
@@ -364,7 +450,7 @@ export function crearFuentePedidosRpc(cliente: ClienteRpc, campaniaElegida: () =
         ciudades.set(id, { id, nombre: cadena("ciudades_de_campania", c, "nombre"), departamento: cadenaONula("ciudades_de_campania", c, "departamento") });
       }
       // La ciudad de un pedido es la de la zona de quien lo pide: si la campaña ya no la lista, no se pierde el pedido.
-      for (const fila of [...filasDePedidos.map((f) => f.fila), ...filasDeTransferencias]) {
+      for (const fila of [...filasDePedidos.map((f) => f.fila), ...filasDeTransferencias, ...(paraCargar?.ciudades ?? [])]) {
         const id = cadenaONula("pedidos_de_campania", fila, "ciudad_id");
         if (id === null || ciudades.has(id)) continue;
         ciudades.set(id, { id, nombre: cadenaONula("pedidos_de_campania", fila, "ciudad_nombre") ?? "Sin nombre", departamento: cadenaONula("pedidos_de_campania", fila, "departamento") });
@@ -372,13 +458,15 @@ export function crearFuentePedidosRpc(cliente: ClienteRpc, campaniaElegida: () =
 
       return {
         campaniaId: campania.id,
-        limiteDeDeuda: null,
-        limiteSinLeer: true,
+        // Ninguna RPC de la bandeja trae el límite; `colportores_para_pedir` sí (0221), cuando hay a quién pedirle.
+        limiteDeDeuda: paraCargar?.limiteLeido ? paraCargar.limiteDeDeuda : null,
+        limiteSinLeer: !paraCargar?.limiteLeido,
         campaniaNombre: campania.nombre,
         ahora,
         ciudades: [...ciudades.values()],
         pedidos,
         transferencias,
+        ...(paraCargar ? { paraCargarPedido: paraCargar.para } : {}),
       };
     },
   };
@@ -466,6 +554,55 @@ export function crearAccionesPedidosRpc(cliente: ClienteRpc, campaniaElegida: ()
           ...(cantidades ? { cantidades } : {}),
         },
       };
+    },
+
+    async cargarPedido(pedido: PedidoNuevo): Promise<ResultadoDeAccion<PedidoCargado>> {
+      // Todo viene del navegador: lo que no sirve se rechaza sin llamar a la base (que igual lo vuelve a comprobar).
+      const lineasParaLaBase = Array.isArray(pedido?.lineas) ? pedido.lineas.map((l) => ({ producto_id: l?.productoId, cantidad: l?.cantidad })) : [];
+      const sirven =
+        typeof pedido?.colportorId === "string" &&
+        UUID.test(pedido.colportorId) &&
+        (pedido.id === undefined || (typeof pedido.id === "string" && UUID.test(pedido.id))) &&
+        typeof pedido.autorizar === "boolean" &&
+        lineasParaLaBase.length > 0 &&
+        lineasParaLaBase.every(
+          (l) => typeof l.producto_id === "string" && UUID.test(l.producto_id) && Number.isInteger(l.cantidad) && (l.cantidad as number) >= 1 && (l.cantidad as number) <= MAXIMO_DE_UNIDADES_POR_PRODUCTO,
+        ) &&
+        new Set(lineasParaLaBase.map((l) => l.producto_id)).size === lineasParaLaBase.length;
+      if (!sirven) return rechazada(TEXTO_DEL_RECHAZO.PE011);
+      const nota = typeof pedido.nota === "string" ? pedido.nota.trim() : "";
+      if (Array.from(nota).length > MAXIMO_DE_LA_NOTA_DEL_PEDIDO) return rechazada(TEXTO_DEL_RECHAZO.PE012);
+      const rpc = "cargar_pedido_a_nombre_del_colportor";
+      const respuesta = await llamar(
+        rpc,
+        {
+          p_colportor_id: pedido.colportorId,
+          p_lineas: lineasParaLaBase,
+          p_nota: nota === "" ? null : nota,
+          p_autorizar: pedido.autorizar,
+          ...(pedido.id === undefined ? {} : { p_pedido_id: pedido.id }),
+        },
+        NO_SE_CARGO,
+      );
+      if (!("fila" in respuesta)) return respuesta;
+      const estado = cadena(rpc, respuesta.fila, "estado");
+      if (estado !== "BORRADOR" && estado !== "AUTORIZADO") throw new RespuestaInesperada(rpc, `\`estado\` inesperado (${estado})`);
+      return {
+        ok: true,
+        valor: {
+          id: cadena(rpc, respuesta.fila, "pedido_id"),
+          numero: `#${numeroVisible(rpc, respuesta.fila)}`,
+          estado,
+          cargadoEn: instanteONulo(rpc, respuesta.fila, "decidido_en") ?? instante(rpc, respuesta.fila, "cargado_en"),
+        },
+      };
+    },
+
+    async eliminarBorrador(id: string): Promise<ResultadoDeAccion<{ id: string }>> {
+      if (typeof id !== "string" || !UUID.test(id)) return rechazada(NO_EXISTE);
+      const respuesta = await llamar("eliminar_borrador_de_pedido", { p_pedido_id: id }, NO_SE_ELIMINO);
+      if (!("fila" in respuesta)) return respuesta;
+      return { ok: true, valor: { id } };
     },
 
     async decidirDiferencia(decision: DecisionDeDiferencia): Promise<ResultadoDeAccion<DiferenciaResuelta>> {
