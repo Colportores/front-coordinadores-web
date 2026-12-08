@@ -109,7 +109,7 @@ describe("proxy: la guarda de rutas (issue #18, vista 38)", () => {
       const respuesta = await proxy(pedido("/equipo", { cookies: navegador }));
 
       expect(respuesta.headers.get("x-middleware-next")).toBe("1");
-      expect(llamadas.map((l) => l.ruta)).toEqual(["/rest/v1/rpc/tiene_rol", "/rest/v1/rpc/estado_cuenta", "/rest/v1/usuario"]);
+      expect(llamadas.map((l) => l.ruta)).toEqual(["/rest/v1/rpc/tiene_rol", "/rest/v1/rpc/estado_cuenta", "/rest/v1/rpc/debe_cambiar_contrasena"]);
       expect(llamadas[0].token).toBe("token-1");
     });
 
@@ -186,7 +186,7 @@ describe("proxy: la guarda de rutas (issue #18, vista 38)", () => {
       const respuesta = await proxy(pedido("/equipo", { cookies: navegador }));
 
       expect(respuesta.headers.get("x-middleware-next")).toBe("1");
-      expect(llamadas.map((l) => l.ruta)).toEqual(["/auth/v1/token", "/rest/v1/rpc/tiene_rol", "/rest/v1/rpc/estado_cuenta", "/rest/v1/usuario"]);
+      expect(llamadas.map((l) => l.ruta)).toEqual(["/auth/v1/token", "/rest/v1/rpc/tiene_rol", "/rest/v1/rpc/estado_cuenta", "/rest/v1/rpc/debe_cambiar_contrasena"]);
       expect(llamadas[1].token).toBe("token-renovado");
       const cookies = respuesta.headers.getSetCookie();
       expect(cookies.length).toBeGreaterThan(0);

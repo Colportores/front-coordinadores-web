@@ -12,10 +12,9 @@ import { reglasDeContrasena } from "@/features/acceso/validacion";
  * **se apaga sola, en el servidor**, cuando cambia `auth.users.encrypted_password` (trigger `on_auth_user_password_changed`): el
  * panel no la escribe nunca (un UPDATE de un cliente que no es ADMIN recibe 42501).
  *
- * - **Cómo se lee la marca.** La migración 0225 no ofrece una RPC: dice que es «una columna más de `usuario`» que cada persona lee
- *   de su propia fila (política `usuario_select_propio_o_admin`), como hace el móvil. Es la única lectura de una tabla del panel
- *   (ADR-013: el resto es RPC) y está acá, en una sola función (`leerMarca`), para cambiarla por una RPC si backend la suma.
- * - Una base sin la migración 0225 no tiene la columna (42703): no hay nada que pedir y el panel entra como siempre.
+ * - **Cómo se lee la marca.** Por la RPC `debe_cambiar_contrasena()` (backend-supabase#370, ADR-013: el panel nunca lee tablas). Devuelve
+ *   un booleano de la fila `usuario` de quien llama; sin sesión falla. Decisión del orquestador (08/12, mapa §2: aplicar ADR-013).
+ * - Una base que todavía no tiene la RPC (42883 / PGRST202) no tiene nada que pedir y el panel entra como siempre.
  * - Ante la duda no se entra (`no-disponible`), como con el rol y los Términos.
  */
 
@@ -27,19 +26,19 @@ export type ResultadoContrasenaTemporal =
   /** No se pudo comprobar (sin red, Supabase caído): no se entra, pero tampoco se acusa a la cuenta. */
   | { tipo: "no-disponible" };
 
-/** `true` si la cuenta debe cambiar la contraseña. Tira si no se pudo leer; `false` si la base no tiene la columna. */
+/** `true` si la cuenta debe cambiar la contraseña. Tira si no se pudo leer; `false` si la base no tiene la RPC. */
 export type LectorDeLaMarca = (supabase: SupabaseClient, usuarioId: string) => Promise<boolean>;
 
-/** El código de PostgreSQL de «la columna no existe» (una base sin la migración 0225). */
-const COLUMNA_INEXISTENTE = "42703";
+/** `42883` (undefined_function) y `PGRST202` (PostgREST no la encuentra): una base sin la RPC de backend-supabase#370. */
+const RPC_INEXISTENTE = new Set(["42883", "PGRST202"]);
 
-export const leerMarca: LectorDeLaMarca = async (supabase, usuarioId) => {
-  const { data, error } = await supabase.from("usuario").select("debe_cambiar_contrasena").eq("id", usuarioId).limit(1);
+export const leerMarca: LectorDeLaMarca = async (supabase) => {
+  const { data, error } = await supabase.rpc("debe_cambiar_contrasena");
   if (error) {
-    if (error.code === COLUMNA_INEXISTENTE) return false;
+    if (RPC_INEXISTENTE.has(error.code)) return false;
     throw new Error(error.message);
   }
-  return Array.isArray(data) && data[0]?.debe_cambiar_contrasena === true;
+  return data === true;
 };
 
 /** ¿La cuenta tiene que cambiar la contraseña? Lo pregunta la guarda de rutas (después de `verificarAcceso`) y la pantalla. */

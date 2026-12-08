@@ -32,7 +32,7 @@ async function conSesion(): Promise<NavegadorFalso> {
   return navegador;
 }
 
-const conMarca = (debe: boolean) => ({ marcaDeContrasena: () => json([{ debe_cambiar_contrasena: debe }]) });
+const conMarca = (debe: boolean) => ({ marcaDeContrasena: () => json(debe) });
 const destino = (r: Response) => r.headers.get("location");
 
 beforeEach(() => {
@@ -53,8 +53,9 @@ describe("proxy: la contraseña temporal sin cambiar (vista 43, issue #259)", ()
     const { llamadas } = prenderSupabaseFalso(conMarca(false));
     const r = await proxy(pedido("/equipo", { cookies }));
     expect(r.headers.get("x-middleware-next")).toBe("1");
-    const lectura = llamadas.find((l) => l.ruta === "/rest/v1/usuario");
-    expect(lectura?.url.searchParams.get("id")).toBe("eq.u-1");
+    const lectura = llamadas.find((l) => l.ruta === "/rest/v1/rpc/debe_cambiar_contrasena");
+    expect(lectura?.metodo).toBe("POST");
+    expect(lectura?.token).toBe("token-1");
   });
 
   it("navegar a cualquier pantalla del panel manda a «Cambiá tu contraseña», sin recordar adónde iba (al guardar entra a Inicio)", async () => {
@@ -106,14 +107,14 @@ describe("proxy: la contraseña temporal sin cambiar (vista 43, issue #259)", ()
       expect(r.status, `${metodo} ${ruta}`).toBe(200);
       expect((r.headers.get("x-middleware-override-headers") ?? "").split(","), ruta).toContain(CABECERA_SIN_MARCO);
     }
-    expect(llamadas.filter((l) => l.ruta === "/rest/v1/usuario")).toEqual([]);
+    expect(llamadas.filter((l) => l.ruta === "/rest/v1/rpc/debe_cambiar_contrasena")).toEqual([]);
   });
 
   it("sin sesión sigue yendo a la pantalla de acceso: la marca no se lee", async () => {
     const { llamadas } = prenderSupabaseFalso(conMarca(true));
     const r = await proxy(pedido("/equipo"));
     expect(destino(r)).toBe("http://localhost:3000/acceso?siguiente=%2Fequipo");
-    expect(llamadas.filter((l) => l.ruta === "/rest/v1/usuario")).toEqual([]);
+    expect(llamadas.filter((l) => l.ruta === "/rest/v1/rpc/debe_cambiar_contrasena")).toEqual([]);
   });
 
   it("ante la duda no se entra: si no se puede leer la marca va a «no disponible» (o 503 si no es una navegación)", async () => {
@@ -125,11 +126,13 @@ describe("proxy: la contraseña temporal sin cambiar (vista 43, issue #259)", ()
     expect(accion.status).toBe(503);
   });
 
-  it("una base sin la migración 0225 (columna inexistente) no frena a nadie", async () => {
+  it("una base que todavía no tiene la RPC (42883 o PGRST202) no frena a nadie", async () => {
     const cookies = await conSesion();
-    prenderSupabaseFalso({ marcaDeContrasena: () => errorDePostgrest(400, "42703", "column usuario.debe_cambiar_contrasena does not exist") });
-    const r = await proxy(pedido("/equipo", { cookies }));
-    expect(r.headers.get("x-middleware-next")).toBe("1");
+    for (const [estado, codigo] of [[404, "42883"], [404, "PGRST202"]] as const) {
+      prenderSupabaseFalso({ marcaDeContrasena: () => errorDePostgrest(estado, codigo, "Could not find the function public.debe_cambiar_contrasena") });
+      const r = await proxy(pedido("/equipo", { cookies }));
+      expect(r.headers.get("x-middleware-next"), codigo).toBe("1");
+    }
   });
 
   it("sin las variables de Supabase el panel es el de siempre: no hay cuentas ni marca", async () => {

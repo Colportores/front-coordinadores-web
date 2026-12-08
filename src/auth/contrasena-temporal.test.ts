@@ -6,32 +6,34 @@ import { crearSupabasePrueba, errorDePostgrest, json } from "@/test/supabase";
 
 const CLAVE = "Nueva-clave-1";
 
-describe("leerMarca (usuario.debe_cambiar_contrasena, migración 0225)", () => {
-  it("lee la propia fila por su id y dice true cuando la cuenta debe cambiarla", async () => {
-    const { supabase, llamadas } = crearSupabasePrueba(() => json([{ debe_cambiar_contrasena: true }]));
+describe("leerMarca (RPC debe_cambiar_contrasena(), backend-supabase#370)", () => {
+  it("llama la RPC sin parámetros con la sesión de quien pregunta y dice true cuando debe cambiarla", async () => {
+    const { supabase, llamadas } = crearSupabasePrueba(() => json(true));
     expect(await leerMarca(supabase, "u-1")).toBe(true);
     expect(llamadas).toHaveLength(1);
-    expect(llamadas[0].metodo).toBe("GET");
-    expect(llamadas[0].ruta).toBe("/rest/v1/usuario");
-    expect(llamadas[0].url.searchParams.get("select")).toBe("debe_cambiar_contrasena");
-    expect(llamadas[0].url.searchParams.get("id")).toBe("eq.u-1");
+    expect(llamadas[0].metodo).toBe("POST");
+    expect(llamadas[0].ruta).toBe("/rest/v1/rpc/debe_cambiar_contrasena");
   });
 
-  it("false cuando la marca está apagada, cuando no hay fila y cuando viene otra cosa", async () => {
-    for (const cuerpo of [[{ debe_cambiar_contrasena: false }], [], [{ debe_cambiar_contrasena: null }], [{ debe_cambiar_contrasena: "true" }]]) {
+  it("false cuando la marca está apagada o cuando viene otra cosa que un booleano true", async () => {
+    for (const cuerpo of [false, null, "true", [], 1]) {
       const { supabase } = crearSupabasePrueba(() => json(cuerpo));
       expect(await leerMarca(supabase, "u-1"), JSON.stringify(cuerpo)).toBe(false);
     }
   });
 
-  it("una base sin la migración 0225 (columna inexistente, 42703) no tiene nada que pedir", async () => {
-    const { supabase } = crearSupabasePrueba(() => errorDePostgrest(400, "42703", "column usuario.debe_cambiar_contrasena does not exist"));
-    expect(await leerMarca(supabase, "u-1")).toBe(false);
+  it("una base que todavía no tiene la RPC (42883, PGRST202) no tiene nada que pedir", async () => {
+    for (const codigo of ["42883", "PGRST202"]) {
+      const { supabase } = crearSupabasePrueba(() => errorDePostgrest(404, codigo, "Could not find the function public.debe_cambiar_contrasena"));
+      expect(await leerMarca(supabase, "u-1"), codigo).toBe(false);
+    }
   });
 
-  it("cualquier otro error tira: no se sabe qué dice la base", async () => {
+  it("cualquier otro error tira (también sin sesión): no se sabe qué dice la base, no se entra", async () => {
     const { supabase } = crearSupabasePrueba(() => errorDePostgrest(500, "XX000", "boom"));
     await expect(leerMarca(supabase, "u-1")).rejects.toThrow("boom");
+    const sinSesion = crearSupabasePrueba(() => errorDePostgrest(401, "PGRST301", "JWT expired"));
+    await expect(leerMarca(sinSesion.supabase, "u-1")).rejects.toThrow();
   });
 });
 

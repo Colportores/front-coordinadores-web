@@ -14,21 +14,17 @@ vi.mock("@/auth/supabase-servidor", () => ({
 
 const CLAVE = "Nueva-clave-1";
 
-/** Un cliente de mentira: `getUser`, la lectura de `usuario` (`from…limit`) y `updateUser`. */
+/** Un cliente de mentira: `getUser`, la RPC `debe_cambiar_contrasena` y `updateUser`. */
 function conCuenta({
   usuario = { id: "u-1" } as { id: string } | null,
   marca = true as boolean | "falla",
   cambio = null as AuthError | null,
 } = {}) {
   const updateUser = vi.fn(async () => ({ error: cambio }));
-  const consulta = {
-    select: () => consulta,
-    eq: () => consulta,
-    limit: async () => (marca === "falla" ? { data: null, error: { code: "XX000", message: "boom" } } : { data: [{ debe_cambiar_contrasena: marca }], error: null }),
-  };
+  const rpc = vi.fn(async () => (marca === "falla" ? { data: null, error: { code: "XX000", message: "boom" } } : { data: marca, error: null }));
   const cliente = {
     auth: { getUser: async () => (usuario ? { data: { user: usuario }, error: null } : { data: { user: null }, error: new Error("sin sesión") }), updateUser },
-    from: () => consulta,
+    rpc,
   } as unknown as SupabaseClient;
   servidor.cliente = cliente;
   return { updateUser };
