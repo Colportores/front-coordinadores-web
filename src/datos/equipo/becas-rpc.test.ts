@@ -141,6 +141,38 @@ describe("leerBecas", () => {
     });
   });
 
+  describe("libros de la compra, con o sin beca (backend-supabase#374)", () => {
+    const sinBeca = { tipo_beca: null, meta_libros: null, meta_monto_ces: null, libros_faltantes: null, libros_bonificables: 130, beca_alcanzada_tipo: "COMPLETA" };
+    const deEmiliano = async (fila: Record<string, unknown>) => {
+      const { cliente } = clienteCon({ carreras_de_beca: [carrera()], becas_de_campania: [beca(fila)] });
+      return (await leerBecas(cliente, CAMPANIA))?.porColportor[EMILIANO] as { librosDeLaCompra?: number | null; avance: { libros: number } };
+    };
+
+    it("sin beca asignada, `libros_de_la_compra` viaja como `librosDeLaCompra` y no se mezcla con los libros por componente", async () => {
+      const actual = await deEmiliano({ ...sinBeca, libros_de_la_compra: 118 });
+      expect(actual.librosDeLaCompra).toBe(118);
+      expect(actual.avance.libros).toBe(130);
+    });
+
+    it("con beca también viaja (la columna va para todas las filas)", async () => {
+      expect((await deEmiliano({ libros_de_la_compra: 117 })).librosDeLaCompra).toBe(117);
+    });
+
+    it("cero es un dato: compra 0 dice 0 libros, no «sin dato»", async () => {
+      expect((await deEmiliano({ ...sinBeca, libros_de_la_compra: 0 })).librosDeLaCompra).toBe(0);
+    });
+
+    it("`null` (la base no tiene el valor del combo) llega como `null`; una base sin la columna no trae el campo", async () => {
+      expect((await deEmiliano({ ...sinBeca, libros_de_la_compra: null })).librosDeLaCompra).toBeNull();
+      expect("librosDeLaCompra" in (await deEmiliano(sinBeca))).toBe(false);
+    });
+
+    it("un `libros_de_la_compra` que no es un número es una respuesta que el panel no entiende", async () => {
+      const { cliente } = clienteCon({ carreras_de_beca: [carrera()], becas_de_campania: [beca({ libros_de_la_compra: "muchos" })] });
+      await expect(leerBecas(cliente, CAMPANIA)).rejects.toThrow();
+    });
+  });
+
   it("lo alcanzado sigue aunque pase a «Sin beca»; una carrera sin día guardado no inventa uno", async () => {
     const { cliente } = clienteCon({
       carreras_de_beca: [carrera()],

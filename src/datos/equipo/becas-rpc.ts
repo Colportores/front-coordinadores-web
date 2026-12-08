@@ -104,6 +104,8 @@ function aBeca(fila: Objeto): BecaDeColportor {
       monto: numero(rpc, fila, "compra_ces") / 100,
     },
     ...("libros_faltantes" in fila ? { librosFaltantes } : {}),
+    // `libros_de_la_compra` (backend-supabase#374) va para todas las filas, con o sin beca; una base sin ella no lo trae.
+    ...("libros_de_la_compra" in fila ? { librosDeLaCompra: enteroONulo(rpc, fila, "libros_de_la_compra") } : {}),
     ...(alcanzada ? { alcanzada } : {}),
     ...(metaRecalculadaEn ? { metaRecalculadaEn } : {}),
   };

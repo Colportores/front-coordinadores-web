@@ -72,6 +72,7 @@ function copia(beca: BecaDeColportor): BecaDeColportor {
     meta: beca.meta ? { ...beca.meta } : null,
     avance: { ...beca.avance },
     // Las marcas del servidor solo viajan cuando valen algo.
+    ...(beca.librosDeLaCompra !== undefined ? { librosDeLaCompra: beca.librosDeLaCompra } : {}),
     ...(beca.alcanzada ? { alcanzada: beca.alcanzada } : {}),
     ...(beca.metaRecalculadaEn ? { metaRecalculadaEn: beca.metaRecalculadaEn } : {}),
   };

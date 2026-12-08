@@ -168,6 +168,12 @@ export interface BecaDeColportor {
    */
   librosFaltantes?: number | null;
   /**
+   * Los libros de beca que cubre lo comprado a la CES, con o sin beca asignada (backend-supabase#374): `FLOOR(compra_ces ÷ valor del
+   * combo Pamplona a precio de compra)`, la misma cuenta de la meta. Es lo que dice la fila «lograda» (sin beca y con una meta alcanzada).
+   * Ausente: una base sin esa columna; `null`: la base no tiene el valor del combo. En los dos casos la fila no muestra cifra de libros.
+   */
+  librosDeLaCompra?: number | null;
+  /**
    * La mayor meta que ya alcanzó (HU-BEC-002), la marca que guarda el servidor: sigue aunque el tipo pase a «Sin beca»
    * («Logro beca», Cristian 27/10: lo alcanzado no se pierde). Ausente o `null`: no alcanzó ninguna.
    */

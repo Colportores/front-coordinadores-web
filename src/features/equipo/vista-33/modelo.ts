@@ -402,9 +402,9 @@ export type AvanceDeBeca =
   | { tipo: "sin-carrera" }
   | { tipo: "sin-tipo" }
   | {
-      /** Sin beca, pero ya alcanzó una meta: se ve lo vendido, sin meta que medir («Logro beca»). */
+      /** Sin beca, pero ya alcanzó una meta: se ve lo comprado, sin meta que medir («Logro beca»). */
       tipo: "lograda";
-      /** «130 libros vendidos · alcanzó la beca completa». */
+      /** «130 libros · alcanzó la beca completa»; sin el dato, «alcanzó la beca completa». */
       texto: string;
     }
   | {
@@ -437,8 +437,14 @@ export function avanceDeBeca(beca: BecaDeColportor | undefined, unidad: UnidadDe
   const meta = beca.meta;
   if (!meta || beca.apuntaA === null || enMedida(meta, unidad) <= 0) {
     if (beca.apuntaA === null && beca.alcanzada) {
-      const vendido = unidad === "libros" ? `${beca.avance.libros} ${beca.avance.libros === 1 ? "libro vendido" : "libros vendidos"}` : `${formatMonto(beca.avance.monto)} de compra a la CES`;
-      return { tipo: "lograda", texto: `${vendido} · alcanzó ${beca.alcanzada === "completa" ? "la beca completa" : "la media beca"}` };
+      const alcanzo = `alcanzó ${beca.alcanzada === "completa" ? "la beca completa" : "la media beca"}`;
+      // En libros, la cifra es la de libros de beca (compra ÷ combo Pamplona, la de las filas vecinas), no los vendidos por componente;
+      // sin ese dato (base sin backend#374 o sin el valor del combo) no se inventa: solo lo alcanzado.
+      if (unidad === "libros") {
+        const deLaCompra = beca.librosDeLaCompra;
+        return { tipo: "lograda", texto: typeof deLaCompra === "number" ? `${libros(deLaCompra)} · ${alcanzo}` : alcanzo };
+      }
+      return { tipo: "lograda", texto: `${formatMonto(beca.avance.monto)} de compra a la CES · ${alcanzo}` };
     }
     return { tipo: "sin-tipo" };
   }
