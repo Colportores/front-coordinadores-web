@@ -11,8 +11,8 @@ vi.mock("@/auth/supabase-servidor", () => ({ crearSupabaseDeServidor: async () =
 
 function conCuenta() {
   const updateUser = vi.fn(async () => ({ error: null }));
-  const consulta = { select: () => consulta, eq: () => consulta, limit: async () => ({ data: [{ debe_cambiar_contrasena: true }], error: null }) };
-  servidor.cliente = { auth: { getUser: async () => ({ data: { user: { id: "u-1" } }, error: null }), updateUser }, from: () => consulta } as unknown as SupabaseClient;
+  const rpc = vi.fn(async () => ({ data: true, error: null }));
+  servidor.cliente = { auth: { getUser: async () => ({ data: { user: { id: "u-1" } }, error: null }), updateUser }, rpc } as unknown as SupabaseClient;
   return { updateUser };
 }
 
