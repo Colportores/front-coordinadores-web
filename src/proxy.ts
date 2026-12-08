@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { verificarAcceso, type ResultadoAcceso } from "@/auth/acceso";
-import { CABECERA_SIN_MARCO, decidirGuarda, destinoSeguro, RUTA_ACCESO, RUTA_TERMINOS, rutaDeAcceso, rutaDeTerminos, type MotivoDeAcceso } from "@/auth/guarda";
+import { CABECERA_SIN_MARCO, decidirGuarda, destinoSeguro, RUTA_ACCESO, RUTA_CAMBIAR_CONTRASENA, RUTA_TERMINOS, rutaDeAcceso, rutaDeTerminos, type MotivoDeAcceso } from "@/auth/guarda";
+import { MARCA_DE_CONTRASENA_TEMPORAL, verificarContrasenaTemporal } from "@/auth/contrasena-temporal";
 import { modoDeAcceso } from "@/auth/modo";
 import { marcaDeRechazo, type MotivoDeRechazo } from "@/auth/sesion-vencida";
 import { crearSupabaseDeProxy } from "@/auth/supabase-proxy";
@@ -42,6 +43,11 @@ function esLaPantallaDeAcceso(ruta: string): boolean {
 /** La pantalla de aceptación de los Términos y su `salir`: se muestran con la cuenta sin aceptar, sin marco. */
 function esPantallaDeTerminos(ruta: string): boolean {
   return ruta === RUTA_TERMINOS || ruta.startsWith(`${RUTA_TERMINOS}/`);
+}
+
+/** La pantalla «Cambiá tu contraseña» y su `salir`: se muestran con la contraseña temporal sin cambiar, sin marco (vista 43). */
+function esPantallaDeContrasenaTemporal(ruta: string): boolean {
+  return ruta === RUTA_CAMBIAR_CONTRASENA || ruta.startsWith(`${RUTA_CAMBIAR_CONTRASENA}/`);
 }
 
 /** Dónde estaba la persona, para volver ahí después de entrar. Sin `_rsc`: es el parámetro con que el navegador pide el payload. */
@@ -85,6 +91,14 @@ function rechazarPorTerminos(version: string): NextResponse {
   });
 }
 
+/**
+ * El rechazo de lo que no se puede redirigir cuando la cuenta tiene una contraseña temporal sin cambiar (vista 43): 403 con una
+ * marca `text/plain`. Lo que ya estaba en curso termina, lo nuevo no empieza.
+ */
+function rechazarPorContrasenaTemporal(): NextResponse {
+  return new NextResponse(MARCA_DE_CONTRASENA_TEMPORAL, { status: 403, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain" } });
+}
+
 /** El navegador pide el payload de una pantalla (navegar sin recargar), no el documento. */
 function esPedidoRsc(request: NextRequest): boolean {
   return request.headers.has("rsc");
@@ -97,12 +111,15 @@ function esPedidoRsc(request: NextRequest): boolean {
  *    la cookie y comprueba con la base que la cuenta tenga el rol `COORDINADOR` vigente (`verificarAcceso`); si no, manda a la
  *    pantalla de acceso (`/acceso`, vista 38). Solo corre con las variables públicas de Supabase (`modoDeAcceso`): sin ellas
  *    el panel es el de siempre, sin login. Un panel mal configurado se bloquea, nunca deja pasar.
- * 2. **Los Términos** (HU-AUTH-012, vista 38 · T): con la sesión buena, si la cuenta no aceptó la versión vigente, nada del panel se
+ * 2. **La contraseña temporal** (vista 43, issue #259): con la sesión buena, si la cuenta tiene `debe_cambiar_contrasena`, nada del panel
+ *    se abre (tampoco los Términos): la navegación va a `/cambiar-contrasena` y lo que no se puede redirigir se rechaza con 403.
+ *    `/cambiar-contrasena` y su `salir` quedan abiertos. Una falla al leer la marca no deja entrar (`no-disponible`).
+ * 3. **Los Términos** (HU-AUTH-012, vista 38 · T): con la sesión buena, si la cuenta no aceptó la versión vigente, nada del panel se
  *    abre: la navegación va a `/terminos` (con adónde volver), y lo que no se puede redirigir (una server action, el payload de
  *    una pantalla) se rechaza con 403 y la marca de `rechazarPorTerminos`. «Bloquear o perder»: lo que ya estaba en curso termina,
  *    lo nuevo no empieza. `/terminos` y `/terminos/salir` quedan abiertos (aceptar y cerrar la sesión). Mientras el panel no pueda
  *    saber qué aceptó la cuenta (`verificarTerminos` → `sin-lectura`) no se frena nada.
- * 3. **Las pestañas con flag apagado** (Stock y Cuentas en staging y producción), ver `cortarPestanaSinFlag`.
+ * 4. **Las pestañas con flag apagado** (Stock y Cuentas en staging y producción), ver `cortarPestanaSinFlag`.
  *
  * Lo que se llama desde una server action y no pasa la guarda se rechaza con 401 o 503 en vez de redirigir: el navegador espera
  * la respuesta de la acción, no una página. Cada server action además habla con la RLS de la base con el JWT de quien la llama,
@@ -147,6 +164,20 @@ export async function proxy(request: NextRequest) {
   }
 
   if (resultado.tipo === "ok") {
+    // La contraseña temporal va antes que todo (vista 43, issue #259): «Cambiá tu contraseña» y su `salir` se abren siempre (la página
+    // mira por su cuenta si hace falta), sin marco; con la marca puesta, nada más del panel se abre, ni siquiera los Términos.
+    if (esPantallaDeContrasenaTemporal(request.nextUrl.pathname)) return aplicar(paraAcceso(request.headers));
+
+    const contrasena = await verificarContrasenaTemporal(supabase, resultado.usuarioId);
+    if (contrasena.tipo === "no-disponible") {
+      // No se pudo saber si debe cambiarla: no se entra, pero tampoco se acusa a la cuenta (misma regla que el acceso).
+      return noEsNavegacion(request) ? aplicar(rechazar("no-disponible")) : aplicar(aLaPantallaDeAcceso(request, "no-disponible", false));
+    }
+    if (contrasena.tipo === "pendiente") {
+      if (noEsNavegacion(request) || esPedidoRsc(request)) return aplicar(rechazarPorContrasenaTemporal());
+      return aplicar(NextResponse.redirect(new URL(RUTA_CAMBIAR_CONTRASENA, request.nextUrl.origin)));
+    }
+
     // La aceptación de los Términos y su `salir` se abren siempre (la página mira por su cuenta qué falta): sin marco.
     if (esPantallaDeTerminos(request.nextUrl.pathname)) return aplicar(paraAcceso(request.headers));
 

@@ -12,6 +12,14 @@ export const RUTA_ACCESO = "/acceso";
 export const RUTA_TERMINOS = "/terminos";
 
 /**
+ * La pantalla obligatoria «Cambiá tu contraseña» de la cuenta con contraseña temporal (vista 43, issue #259): como la de acceso y la de los
+ * Términos, es de quien todavía no puede usar el panel. Su `salir` cierra la sesión (el proxy solo deja pasar las server actions que se
+ * piden desde `/cambiar-contrasena/**` mientras la contraseña sea temporal).
+ */
+export const RUTA_CAMBIAR_CONTRASENA = "/cambiar-contrasena";
+export const RUTA_SALIR_DE_CAMBIAR_CONTRASENA = `${RUTA_CAMBIAR_CONTRASENA}/salir`;
+
+/**
  * Por qué se llegó a la pantalla de acceso. Cada uno es un artboard de la vista 38: `vencida` (05), `sin-acceso` (04),
  * `no-disponible` (06) y `cerrada` (07). Sin motivo: la pantalla de siempre (01).
  */
@@ -53,6 +61,8 @@ export function destinoSeguro(valor: unknown): string {
   if (url.pathname === RUTA_ACCESO || url.pathname.startsWith(`${RUTA_ACCESO}/`)) return RUTA_INICIAL;
   // Tampoco la de los Términos: volver ahí después de aceptar sería un círculo.
   if (url.pathname === RUTA_TERMINOS || url.pathname.startsWith(`${RUTA_TERMINOS}/`)) return RUTA_INICIAL;
+  // Ni la de cambiar la contraseña temporal: al guardar se entra directo a Inicio, no se vuelve ahí.
+  if (url.pathname === RUTA_CAMBIAR_CONTRASENA || url.pathname.startsWith(`${RUTA_CAMBIAR_CONTRASENA}/`)) return RUTA_INICIAL;
   return `${url.pathname}${url.search}`;
 }
 
