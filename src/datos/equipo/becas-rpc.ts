@@ -78,6 +78,10 @@ function aBeca(fila: Objeto): BecaDeColportor {
   const apuntaA = tipoDe(rpc, fila, "tipo_beca");
   const alcanzada = tipoDe(rpc, fila, "beca_alcanzada_tipo");
   const metaRecalculadaEn = cadenaONula(rpc, fila, "meta_recalculada_en");
+  const meta = apuntaA === null ? null : metaDe(rpc, fila, "meta_libros", "meta_monto_ces");
+  // `libros_faltantes` (0227) lo calcula la base al consultar con el combo Pamplona a precio de compra; una base sin la 0227 no lo trae.
+  const librosFaltantes = enteroONulo(rpc, fila, "libros_faltantes");
+  const librosBonificables = numero(rpc, fila, "libros_bonificables");
   if (elegidaEn !== null && Number.isNaN(Date.parse(elegidaEn))) {
     throw new RespuestaInesperada(rpc, `\`carrera_elegida_en\` no es una fecha (${elegidaEn})`);
   }
@@ -92,8 +96,14 @@ function aBeca(fila: Objeto): BecaDeColportor {
             elegidaEl: elegidaEn === null ? null : hoyEnMontevideo(new Date(elegidaEn)),
           },
     apuntaA,
-    meta: apuntaA === null ? null : metaDe(rpc, fila, "meta_libros", "meta_monto_ces"),
-    avance: { libros: numero(rpc, fila, "libros_bonificables"), monto: numero(rpc, fila, "compra_ces") / 100 },
+    meta,
+    // Con la meta y los faltantes de la base, los libros que lleva son los que faltan restados de la meta (nunca más que ella): así
+    // el avance en libros es la misma cuenta que el monto y no los libros que cuenta la base por componente del combo.
+    avance: {
+      libros: meta !== null && librosFaltantes !== null ? Math.max(0, meta.libros - librosFaltantes) : librosBonificables,
+      monto: numero(rpc, fila, "compra_ces") / 100,
+    },
+    ...("libros_faltantes" in fila ? { librosFaltantes } : {}),
     ...(alcanzada ? { alcanzada } : {}),
     ...(metaRecalculadaEn ? { metaRecalculadaEn } : {}),
   };

@@ -444,7 +444,9 @@ export function avanceDeBeca(beca: BecaDeColportor | undefined, unidad: UnidadDe
   }
   const logrado = enMedida(beca.avance, unidad);
   const objetivo = enMedida(meta, unidad);
-  const falta = Math.max(0, objetivo - logrado);
+  // En libros, lo que falta lo calcula la base al consultar (`librosFaltantes`, 0227: monto que falta ÷ combo Pamplona a precio de
+  // compra); sin él (una base sin la 0227), la resta de siempre.
+  const falta = unidad === "libros" && typeof beca.librosFaltantes === "number" ? beca.librosFaltantes : Math.max(0, objetivo - logrado);
   const llegoLaMeta = falta === 0;
   // En libros, llegar a la meta no alcanza la beca: sin el Estado alcanzada falta la compra a la CES.
   const alcanzada = llegoLaMeta && (unidad !== "libros" || alcanzoLaBeca);
