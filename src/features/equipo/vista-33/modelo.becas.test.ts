@@ -25,6 +25,22 @@ describe("avanceDeBeca", () => {
     expect(avanceDeBeca(beca(), "libros", false)).toEqual({ tipo: "con-meta", texto: "64 de 120 libros · le faltan 56 · 53 %", porcentaje: 53, alcanzada: false });
   });
 
+  it("con los libros faltantes de la base (0227): «le faltan» sale de ahí, calculado con el monto y el combo", () => {
+    const calculada = beca({ meta: { libros: 114, monto: 300960 }, avance: { libros: 38, monto: 100320 }, librosFaltantes: 76 });
+    expect(avanceDeBeca(calculada, "libros", false)).toEqual({ tipo: "con-meta", texto: "38 de 114 libros · le faltan 76 · 33 %", porcentaje: 33, alcanzada: false });
+    // En compra a la CES sigue siendo el monto.
+    expect(avanceDeBeca(calculada, "ces", false)).toMatchObject({ texto: expect.stringContaining("le faltan") });
+  });
+
+  it("con 0 libros faltantes la meta está alcanzada en libros; un solo libro que falta es «le falta 1»", () => {
+    expect(avanceDeBeca(beca({ meta: { libros: 114, monto: 300960 }, avance: { libros: 114, monto: 300960 }, librosFaltantes: 0 }), "libros", true)).toMatchObject({ texto: "114 de 114 libros · meta alcanzada · 100 %", alcanzada: true });
+    expect(avanceDeBeca(beca({ meta: { libros: 114, monto: 300960 }, avance: { libros: 113, monto: 300000 }, librosFaltantes: 1 }), "libros", false)).toMatchObject({ texto: "113 de 114 libros · le falta 1 · 99 %", alcanzada: false });
+  });
+
+  it("sin beca (faltantes null) el avance no se rompe", () => {
+    expect(avanceDeBeca(beca({ librosFaltantes: null }), "libros", false)).toMatchObject({ texto: "64 de 120 libros · le faltan 56 · 53 %" });
+  });
+
   it("en compra a la CES: la misma meta en $U", () => {
     expect(avanceDeBeca(beca(), "ces", false)).toEqual({
       tipo: "con-meta",

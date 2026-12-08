@@ -37,13 +37,29 @@ describe("«Logro beca»: lo alcanzado se ve aunque pase a «Sin beca»", () => 
     expect(estadoDeBeca({ ...apuntaAMedia, alcanzada: null }, carreras)).toBe("en-progreso");
   });
 
-  it("la fila de lo vendido dice cuánto y qué alcanzó, en las dos medidas", () => {
-    const diego = beca({ alcanzada: "completa" });
-    expect(avanceDeBeca(diego, "libros", false)).toEqual({ tipo: "lograda", texto: "130 libros vendidos · alcanzó la beca completa" });
+  it("la fila de lo logrado dice cuánto y qué alcanzó: en libros, los libros de la compra (sin «vendidos»); en pesos, la compra", () => {
+    const diego = beca({ alcanzada: "completa", librosDeLaCompra: 142 });
+    expect(avanceDeBeca(diego, "libros", false)).toEqual({ tipo: "lograda", texto: "142 libros · alcanzó la beca completa" });
     expect(avanceDeBeca(diego, "ces", false)).toEqual({ tipo: "lograda", texto: "$U 195.000 de compra a la CES · alcanzó la beca completa" });
-    expect(avanceDeBeca(beca({ alcanzada: "media", avance: { libros: 1, monto: 0 } }), "libros", false)).toEqual({
+    expect(avanceDeBeca(beca({ alcanzada: "media", avance: { libros: 1, monto: 0 }, librosDeLaCompra: 1 }), "libros", false)).toEqual({
       tipo: "lograda",
-      texto: "1 libro vendido · alcanzó la media beca",
+      texto: "1 libro · alcanzó la media beca",
+    });
+  });
+
+  it("la cifra no sale de los libros por componente: aunque `avance.libros` valga 130, manda `librosDeLaCompra`", () => {
+    const texto = avanceDeBeca(beca({ alcanzada: "completa", librosDeLaCompra: 0 }), "libros", false);
+    expect(texto).toEqual({ tipo: "lograda", texto: "0 libros · alcanzó la beca completa" });
+  });
+
+  it("sin el dato (null o ausente) la fila dice solo lo alcanzado, sin cifra inventada; en pesos no cambia", () => {
+    for (const sinDato of [{ librosDeLaCompra: null }, {}]) {
+      expect(avanceDeBeca(beca({ alcanzada: "completa", ...sinDato }), "libros", false)).toEqual({ tipo: "lograda", texto: "alcanzó la beca completa" });
+      expect(avanceDeBeca(beca({ alcanzada: "media", ...sinDato }), "libros", false)).toEqual({ tipo: "lograda", texto: "alcanzó la media beca" });
+    }
+    expect(avanceDeBeca(beca({ alcanzada: "completa", librosDeLaCompra: null }), "ces", false)).toEqual({
+      tipo: "lograda",
+      texto: "$U 195.000 de compra a la CES · alcanzó la beca completa",
     });
   });
 
