@@ -349,7 +349,9 @@ function aCiudadBase(fila: Objeto): CiudadBase {
 
 /**
  * Las ciudades de la campaña con sus zonas y los inscriptos, o solo la de `soloCiudadId`. La zona de un colportor es
- * una por campaña (su inscripción), de la ciudad que sea: cada ciudad lista a todos los inscriptos con esa zona.
+ * una por campaña (su inscripción), de la ciudad que sea. Decisión de Cristian (21/10, «Ciudad colp.»): cada colportor
+ * aparece en la ciudad de su zona; sin zona, aparece en todas las ciudades de la campaña. Para moverlo de ciudad, primero
+ * se lo quita de su zona.
  */
 async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadId?: string): Promise<CiudadDeCampania[]> {
   const [respuestaCiudades, respuestaInscriptos] = await Promise.all([
@@ -370,17 +372,20 @@ async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadI
     bases.map(async (base): Promise<CiudadDeCampania> => {
       const rpc = "zonas_de_ciudad";
       const respuesta = await cliente.llamarRpc(rpc, { p_campania_id: campaniaId, p_campania_ciudad_id: base.id });
+      const zonas = filas(rpc, respuesta).map((fila) =>
+        aZona(rpc, fila, {
+          idCampo: "zona_id",
+          vertices: fila.tipo_forma === "ESQUINAS" ? listaDeObjetos(rpc, fila, "esquinas") : null,
+          colportores: aColportoresEnZona(fila, nombres, bajas),
+          ubicaciones: numero(rpc, fila, "ubicaciones_registradas"),
+        }),
+      );
+      const zonasDeEstaCiudad = new Set(zonas.map((z) => z.id));
       return {
         ...base,
-        zonas: filas(rpc, respuesta).map((fila) =>
-          aZona(rpc, fila, {
-            idCampo: "zona_id",
-            vertices: fila.tipo_forma === "ESQUINAS" ? listaDeObjetos(rpc, fila, "esquinas") : null,
-            colportores: aColportoresEnZona(fila, nombres, bajas),
-            ubicaciones: numero(rpc, fila, "ubicaciones_registradas"),
-          }),
-        ),
-        colportores: inscriptos,
+        zonas,
+        // «Ciudad colp.»: quien tiene zona, solo en la ciudad de esa zona; quien no tiene, en todas.
+        colportores: inscriptos.filter((i) => i.zonaId === null || zonasDeEstaCiudad.has(i.zonaId)),
       };
     }),
   );

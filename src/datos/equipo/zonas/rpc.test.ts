@@ -225,18 +225,42 @@ describe("fuente de la vista 24 contra las RPC", () => {
       expect(datos?.ciudades[1].zonas).toEqual([]);
     });
 
-    it("cada ciudad lista a todos los inscriptos, con la zona que tienen en la campaña (una sola por colportor)", async () => {
+    it("«Ciudad colp.» (21/10): quien tiene zona aparece solo en la ciudad de esa zona; quien no tiene, en todas", async () => {
       const { cliente } = lecturas();
 
       const datos = await crearFuenteZonasRpc(cliente).obtenerZonas();
 
-      for (const ciudad of datos?.ciudades ?? []) {
-        expect(ciudad.colportores.map((c) => [c.id, c.zonaId])).toEqual([
-          [DIEGO, ZONA_RADIAL],
-          [ANA, null],
-          [SERGIO, null],
-        ]);
-      }
+      const [montevideo, lasPiedras] = datos?.ciudades ?? [];
+      expect(montevideo.colportores.map((c) => [c.id, c.zonaId])).toEqual([
+        [DIEGO, ZONA_RADIAL],
+        [ANA, null],
+        [SERGIO, null],
+      ]);
+      expect(lasPiedras.colportores.map((c) => [c.id, c.zonaId])).toEqual([
+        [ANA, null],
+        [SERGIO, null],
+      ]);
+    });
+
+    it("quien tiene zona en Las Piedras no figura en Montevideo, y quien la tiene en una ciudad que ya no está en la campaña no se pierde de los sin zona de nadie por error", async () => {
+      const { cliente } = lecturas({
+        zonas_de_ciudad: (a: Record<string, unknown>) => (a.p_campania_ciudad_id === LAS_PIEDRAS ? [zonaRadial] : []),
+      });
+
+      const [montevideo, lasPiedras] = (await crearFuenteZonasRpc(cliente).obtenerZonas())?.ciudades ?? [];
+
+      expect(montevideo.colportores.map((c) => c.id)).toEqual([ANA, SERGIO]);
+      expect(lasPiedras.colportores.map((c) => c.id)).toEqual([DIEGO, ANA, SERGIO]);
+    });
+
+    it("al agregar una ciudad, la nueva lista a los sin zona y no a quien ya trabaja en otra ciudad", async () => {
+      const { cliente } = lecturas({
+        zonas_de_ciudad: (a: Record<string, unknown>) => (a.p_campania_ciudad_id === MVD ? [zonaRadial, zonaEsquinas] : []),
+      });
+
+      const [, lasPiedras] = (await crearFuenteZonasRpc(cliente).obtenerZonas())?.ciudades ?? [];
+
+      expect(lasPiedras.colportores.map((c) => c.id)).not.toContain(DIEGO);
     });
 
     it("una zona que se guardó sin color llega con el color de «sin color» y marcada `sinColor`; uno que no es #RRGGBB, también", async () => {
