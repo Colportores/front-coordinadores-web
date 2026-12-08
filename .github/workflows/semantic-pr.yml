@@ -1,0 +1,53 @@
+name: Título del PR (Conventional Commits)
+
+# Los PR se mergean con squash: el TÍTULO del PR es el commit que entra a la rama, y de los commits sale la versión de cada
+# release (release-please, docs/releases.md). Un título que no sigue Conventional Commits no sube la versión o la sube mal;
+# este chequeo lo frena antes del merge.
+#
+#   feat: ...   → sube la versión menor (0.1.0 → 0.2.0 mientras sea 0.x; 1.x → 1.(x+1).0)
+#   fix: ...    → sube el parche
+#   feat!: ... o un cuerpo con «BREAKING CHANGE:» → sube la mayor (mientras sea 0.x, la menor)
+#   perf, revert → entran al changelog y suben el parche
+#   docs, style, refactor, test, build, ci, chore → no suben la versión ni salen en las notas
+#
+# `pull_request_target` para que corra también en PR de forks sin darles secretos: no hace checkout ni ejecuta código del PR,
+# solo lee el título. Hacerlo «requerido» en el ruleset de `develop` es decisión de Cristian (docs/releases.md).
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  titulo:
+    name: Título con formato Conventional Commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            revert
+            docs
+            style
+            refactor
+            test
+            build
+            ci
+            chore
+          # El alcance es libre (panel, acceso, cuentas…), pero el asunto no puede arrancar con mayúscula ni quedar vacío.
+          requireScope: false
+          # El repo mergea con squash y `squash_merge_commit_title=COMMIT_OR_PR_TITLE`: con un PR de UN solo commit, GitHub usa el
+          # mensaje de ese commit y NO el título. Ese commit también tiene que ser Conventional Commits, o release-please lo
+          # ignoraría sin avisar (igual que el móvil; exigir además que coincida con el título queda a criterio).
+          validateSingleCommit: true
+          subjectPattern: ^(?![A-ZÁÉÍÓÚÑ]).+$
+          subjectPatternError: |
+            El asunto del título «{subject}» no puede empezar con mayúscula (ejemplo: «feat(panel): agregar el buscador de ciudades»).
