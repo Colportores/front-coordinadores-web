@@ -55,7 +55,10 @@ const radial = (id: string, nombre: string, color: string, colportores: ZonaDeCi
   ubicacionesRegistradas: 10,
 });
 
-/** Los tres inscriptos, que las dos ciudades listan: Diego en «Paso de la Arena» (Montevideo), Ana y Sergio sin zona. */
+/**
+ * Los tres inscriptos: Diego en «Paso de la Arena» (Montevideo), Ana y Sergio sin zona. «Ciudad colp.» (21/10): Diego figura solo en
+ * Montevideo; Ana y Sergio, en las dos.
+ */
 const inscriptos = (diegoEn: { id: string; nombre: string } | null = { id: "z-arena", nombre: "Paso de la Arena" }) => [
   { id: "col-diego", nombre: "Diego Rocha", zonaId: diegoEn?.id ?? null, zonaNombre: diegoEn?.nombre ?? null },
   { id: "col-ana", nombre: "Ana Martínez", zonaId: null, zonaNombre: null },
@@ -82,7 +85,7 @@ const LAS_PIEDRAS: CiudadDeCampania = {
   centro: { lon: -56.22, lat: -34.73 },
   zoom: 14,
   zonas: [radial("z-centro", "Centro", PALETA_ZONAS[0])],
-  colportores: inscriptos(),
+  colportores: inscriptos().filter((c) => c.zonaId === null),
 };
 
 const DATOS: DatosZonas = { campaniaId: "campania-1", campania: "Verano 2026", ciudades: [MONTEVIDEO, LAS_PIEDRAS] };
@@ -221,7 +224,7 @@ describe("ZonasCampania con lo que devuelve la fuente de las RPC", () => {
       expect(screen.getByRole("button", { name: "Ver la zona Paso de la Arena" })).toHaveTextContent("Diego Rocha");
     });
 
-    it("renombrar una zona cambia el nombre que muestra la lista de colportores de todas las ciudades", async () => {
+    it("renombrar una zona cambia el nombre que muestra la lista de colportores de su ciudad", async () => {
       montar();
       await editar("Paso de la Arena");
       const nombre = screen.getByRole("textbox", { name: "NOMBRE" });
@@ -233,8 +236,8 @@ describe("ZonasCampania con lo que devuelve la fuente de las RPC", () => {
       await screen.findByRole("region", { name: "Zona La Arena" });
       await userEvent.click(screen.getByRole("button", { name: "Cerrar el detalle de la zona" }));
 
-      await userEvent.click(screen.getByRole("button", { name: /Las Piedras/ }));
-      await userEvent.click(screen.getByRole("button", { name: "Ver la zona Centro" }));
+      // Diego figura solo en Montevideo («Ciudad colp.»): ahí se ve el nombre nuevo.
+      await userEvent.click(screen.getByRole("button", { name: "Ver la zona Belvedere" }));
       await userEvent.click(screen.getByRole("button", { name: /ASIGNAR COLPORTOR/ }));
 
       expect(screen.getByRole("option", { name: /Diego Rocha/ })).toHaveTextContent("La Arena");
@@ -250,7 +253,7 @@ describe("ZonasCampania con lo que devuelve la fuente de las RPC", () => {
       expect(within(sinZona("Montevideo")).queryByText("Diego Rocha")).not.toBeInTheDocument();
     });
 
-    it("asignar en una ciudad deja al colportor sin zona en la otra y con la nueva zona en la lista de las dos", async () => {
+    it("asignar en una ciudad saca al colportor de la lista de las otras: solo figura en la ciudad de su zona", async () => {
       const acc = montar();
       // Ana, sin zona, pasa a «Belvedere» de Montevideo.
       await userEvent.click(screen.getByRole("button", { name: "Ver la zona Belvedere" }));
@@ -262,15 +265,29 @@ describe("ZonasCampania con lo que devuelve la fuente de las RPC", () => {
 
       expect(acc.asignarZona).toHaveBeenCalledWith("col-ana", "z-belvedere");
       await userEvent.click(screen.getByRole("button", { name: /Las Piedras/ }));
-      // En Las Piedras ya no figura «sin zona»: tiene la de Montevideo.
+      // En Las Piedras ya no figura: tiene la zona de Montevideo, ni en «Sin zona» ni para asignar.
       expect(within(sinZona("Las Piedras")).queryByText("Ana Martínez")).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Ver la zona Centro" }));
       await userEvent.click(screen.getByRole("button", { name: /ASIGNAR COLPORTOR/ }));
-      expect(screen.getByRole("option", { name: /Ana Martínez/ })).toHaveTextContent("Belvedere");
+      expect(screen.queryByRole("option", { name: /Ana Martínez/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("option", { name: /Sergio Píriz/ })).toBeInTheDocument();
     });
 
-    it("asignar en otra ciudad a quien ya tenía zona lo saca de la zona anterior, aunque sea de la primera ciudad", async () => {
-      montar();
+    it("quien tiene zona en Montevideo no se ofrece en Las Piedras: para moverlo, primero se lo quita de su zona", async () => {
+      const acc = montar();
+      await userEvent.click(screen.getByRole("button", { name: /Las Piedras/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Ver la zona Centro" }));
+      await userEvent.click(screen.getByRole("button", { name: /ASIGNAR COLPORTOR/ }));
+      expect(screen.queryByRole("option", { name: /Diego Rocha/ })).not.toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(screen.getByRole("button", { name: "Cerrar el detalle de la zona" }));
+
+      // Se lo quita en Montevideo: ahora figura sin zona en Las Piedras y se lo puede asignar.
+      await userEvent.click(screen.getByRole("button", { name: /Montevideo/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Ver la zona Paso de la Arena" }));
+      await userEvent.click(screen.getByRole("button", { name: "Quitar a Diego Rocha de Paso de la Arena" }));
+      await screen.findByText("Diego Rocha quedó sin zona.");
+      await userEvent.click(screen.getByRole("button", { name: "Cerrar el detalle de la zona" }));
       await userEvent.click(screen.getByRole("button", { name: /Las Piedras/ }));
       await userEvent.click(screen.getByRole("button", { name: "Ver la zona Centro" }));
       await userEvent.click(screen.getByRole("button", { name: /ASIGNAR COLPORTOR/ }));
@@ -278,9 +295,11 @@ describe("ZonasCampania con lo que devuelve la fuente de las RPC", () => {
       await userEvent.click(screen.getByRole("button", { name: "Asignar a Centro" }));
       await screen.findByText("Diego Rocha quedó en Centro.");
 
+      expect(acc.asignarZona).toHaveBeenCalledWith("col-diego", "z-centro");
       await userEvent.click(screen.getByRole("button", { name: "Cerrar el detalle de la zona" }));
+      // Ahora figura solo en Las Piedras: Montevideo ya no lo lista (ni en «Sin zona» ni en la zona vieja).
       await userEvent.click(screen.getByRole("button", { name: /Montevideo/ }));
-
+      expect(within(sinZona("Montevideo")).queryByText("Diego Rocha")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Ver la zona Paso de la Arena" })).not.toHaveTextContent("Diego Rocha");
     });
 

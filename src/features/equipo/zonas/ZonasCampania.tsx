@@ -857,23 +857,34 @@ export function ZonasCampania({ datos, acciones, colportorPreseleccionadoId = nu
     }
   }
 
-  /** Pone (o, con `null`, saca) la zona de un colportor en la lista de la ciudad y en los colportores de cada zona. */
+  /**
+   * Pone (o, con `null`, saca) la zona de un colportor en la lista de la ciudad y en los colportores de cada zona. «Ciudad colp.»
+   * (Cristian, 21/10): quien tiene zona aparece solo en la ciudad de esa zona y quien no tiene, en todas; la zona que se pone o se
+   * saca es siempre la de la ciudad abierta, así que al asignar desaparece de las otras ciudades y al quitar aparece en todas.
+   */
   function ponerZona(colportorId: string, zona: ZonaDeCiudad | null) {
     const persona = ciudad.colportores.find((p) => p.id === colportorId);
-    // La zona de un colportor es una por campaña, de la ciudad que sea: al cambiarla acá, deja la que tenía en otra ciudad.
     setCiudades((todas) =>
-      todas.map((c) => ({
-        ...c,
-        colportores: c.colportores.map((p) =>
+      todas.map((c) => {
+        const colportoresDeLaCiudad = c.colportores.map((p) =>
           p.id === colportorId ? { ...p, zonaId: zona?.id ?? null, zonaNombre: zona?.nombre ?? null } : p,
-        ),
-        zonas: c.zonas.map((z) => {
-          const sinEl = z.colportores.filter((p) => p.id !== colportorId);
-          return z.id === zona?.id && persona
-            ? { ...z, colportores: [...sinEl, { id: persona.id, nombre: persona.nombre, suspendido: persona.suspendido }] }
-            : { ...z, colportores: sinEl };
-        }),
-      })),
+        );
+        let colportores = colportoresDeLaCiudad;
+        if (zona && c.id !== ciudad.id) colportores = colportoresDeLaCiudad.filter((p) => p.id !== colportorId);
+        if (!zona && persona && !colportoresDeLaCiudad.some((p) => p.id === colportorId)) {
+          colportores = [...colportoresDeLaCiudad, { ...persona, zonaId: null, zonaNombre: null }];
+        }
+        return {
+          ...c,
+          colportores,
+          zonas: c.zonas.map((z) => {
+            const sinEl = z.colportores.filter((p) => p.id !== colportorId);
+            return z.id === zona?.id && persona
+              ? { ...z, colportores: [...sinEl, { id: persona.id, nombre: persona.nombre, suspendido: persona.suspendido }] }
+              : { ...z, colportores: sinEl };
+          }),
+        };
+      }),
     );
   }
 
@@ -923,13 +934,18 @@ export function ZonasCampania({ datos, acciones, colportorPreseleccionadoId = nu
         cambiarDibujo(() => ({ guardando: false, error: resultado.mensaje }));
         return;
       }
+      // Los asignados quedan sin zona y, sin zona, aparecen en todas las ciudades de la campaña («Ciudad colp.»).
+      const liberados = ciudad.colportores.filter((p) => p.zonaId === zonaId).map((p) => ({ ...p, zonaId: null, zonaNombre: null }));
       setCiudades((todas) =>
-        todas.map((c) => ({
-          ...c,
-          zonas: c.id === ciudad.id ? c.zonas.filter((z) => z.id !== zonaId) : c.zonas,
-          // Los asignados quedan sin zona en la lista de colportores de todas las ciudades (la zona es una por campaña).
-          colportores: c.colportores.map((p) => (p.zonaId === zonaId ? { ...p, zonaId: null, zonaNombre: null } : p)),
-        })),
+        todas.map((c) => {
+          const quedan = c.colportores.map((p) => (p.zonaId === zonaId ? { ...p, zonaId: null, zonaNombre: null } : p));
+          const faltan = liberados.filter((l) => !quedan.some((p) => p.id === l.id));
+          return {
+            ...c,
+            zonas: c.id === ciudad.id ? c.zonas.filter((z) => z.id !== zonaId) : c.zonas,
+            colportores: [...quedan, ...faltan],
+          };
+        }),
       );
       abandonarDibujo();
       setRecargaCasas((n) => n + 1);

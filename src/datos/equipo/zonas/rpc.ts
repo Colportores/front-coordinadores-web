@@ -349,7 +349,11 @@ function aCiudadBase(fila: Objeto): CiudadBase {
 
 /**
  * Las ciudades de la campaña con sus zonas y los inscriptos, o solo la de `soloCiudadId`. La zona de un colportor es
- * una por campaña (su inscripción), de la ciudad que sea: cada ciudad lista a todos los inscriptos con esa zona.
+ * una por campaña (su inscripción), de la ciudad que sea. Decisión de Cristian (21/10, «Ciudad colp.»): cada colportor
+ * aparece en la ciudad de su zona; sin zona, aparece en todas las ciudades de la campaña. Para moverlo de ciudad, primero
+ * se lo quita de su zona. Decisión del orquestador (09/12, mapa §2, R4): una zona de una ciudad que ya no está en la
+ * campaña cuenta como sin zona (nadie desaparece de la vista 24), así que se leen las zonas de todas las ciudades vivas
+ * aunque se pida una sola.
  */
 async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadId?: string): Promise<CiudadDeCampania[]> {
   const [respuestaCiudades, respuestaInscriptos] = await Promise.all([
@@ -359,31 +363,42 @@ async function leerCiudades(cliente: ClienteRpc, campaniaId: string, soloCiudadI
   const inscriptos = filas("colportores_de_campania", respuestaInscriptos).map(aInscripto);
   const nombres = new Map(inscriptos.map((i) => [i.id, i.nombre]));
   const bajas = new Map(inscriptos.flatMap((i): [string, BajaDeCuenta][] => (i.cuentaDadaDeBaja ? [[i.id, i.cuentaDadaDeBaja]] : [])));
-  const bases = filas("ciudades_de_campania", respuestaCiudades)
-    .map(aCiudadBase)
-    .filter((c) => soloCiudadId === undefined || c.id === soloCiudadId);
-  if (soloCiudadId !== undefined && bases.length === 0) {
+  const todas = filas("ciudades_de_campania", respuestaCiudades).map(aCiudadBase);
+  if (soloCiudadId !== undefined && !todas.some((c) => c.id === soloCiudadId)) {
     throw new RespuestaInesperada("ciudades_de_campania", "la ciudad que se acaba de agregar no figura en la campaña");
   }
 
-  return Promise.all(
-    bases.map(async (base): Promise<CiudadDeCampania> => {
+  const conZonas = await Promise.all(
+    todas.map(async (base) => {
       const rpc = "zonas_de_ciudad";
       const respuesta = await cliente.llamarRpc(rpc, { p_campania_id: campaniaId, p_campania_ciudad_id: base.id });
-      return {
-        ...base,
-        zonas: filas(rpc, respuesta).map((fila) =>
-          aZona(rpc, fila, {
-            idCampo: "zona_id",
-            vertices: fila.tipo_forma === "ESQUINAS" ? listaDeObjetos(rpc, fila, "esquinas") : null,
-            colportores: aColportoresEnZona(fila, nombres, bajas),
-            ubicaciones: numero(rpc, fila, "ubicaciones_registradas"),
-          }),
-        ),
-        colportores: inscriptos,
-      };
+      const zonas = filas(rpc, respuesta).map((fila) =>
+        aZona(rpc, fila, {
+          idCampo: "zona_id",
+          vertices: fila.tipo_forma === "ESQUINAS" ? listaDeObjetos(rpc, fila, "esquinas") : null,
+          colportores: aColportoresEnZona(fila, nombres, bajas),
+          ubicaciones: numero(rpc, fila, "ubicaciones_registradas"),
+        }),
+      );
+      return { base, zonas };
     }),
   );
+  // Las zonas de las ciudades que siguen en la campaña: la zona de un inscripto que no está acá es de una ciudad que se quitó.
+  const zonasVivas = new Set(conZonas.flatMap(({ zonas }) => zonas.map((z) => z.id)));
+  const sinZonaMuerta = (i: ColportorDeCiudad): ColportorDeCiudad => (i.zonaId === null || zonasVivas.has(i.zonaId) ? i : { ...i, zonaId: null, zonaNombre: null });
+  const habitantes = inscriptos.map(sinZonaMuerta);
+
+  return conZonas
+    .filter(({ base }) => soloCiudadId === undefined || base.id === soloCiudadId)
+    .map(({ base, zonas }): CiudadDeCampania => {
+      const zonasDeEstaCiudad = new Set(zonas.map((z) => z.id));
+      return {
+        ...base,
+        zonas,
+        // «Ciudad colp.»: quien tiene zona, solo en la ciudad de esa zona; quien no tiene (o la tenía en una ciudad quitada), en todas.
+        colportores: habitantes.filter((i) => i.zonaId === null || zonasDeEstaCiudad.has(i.zonaId)),
+      };
+    });
 }
 
 function aCasa(fila: Objeto): CasaDeCiudad {
