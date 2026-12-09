@@ -242,7 +242,7 @@ describe("fuente de la vista 24 contra las RPC", () => {
       ]);
     });
 
-    it("quien tiene zona en Las Piedras no figura en Montevideo, y quien la tiene en una ciudad que ya no está en la campaña no se pierde de los sin zona de nadie por error", async () => {
+    it("quien tiene zona en Las Piedras no figura en Montevideo", async () => {
       const { cliente } = lecturas({
         zonas_de_ciudad: (a: Record<string, unknown>) => (a.p_campania_ciudad_id === LAS_PIEDRAS ? [zonaRadial] : []),
       });
@@ -251,6 +251,25 @@ describe("fuente de la vista 24 contra las RPC", () => {
 
       expect(montevideo.colportores.map((c) => c.id)).toEqual([ANA, SERGIO]);
       expect(lasPiedras.colportores.map((c) => c.id)).toEqual([DIEGO, ANA, SERGIO]);
+    });
+
+    it("una zona de una ciudad que ya no está en la campaña cuenta como sin zona: la persona figura en todas las ciudades, sin zona (09/12)", async () => {
+      const ZONA_DE_CIUDAD_QUITADA = "99999999-9999-4999-8999-999999999999";
+      const { cliente } = lecturas({
+        colportores_de_campania: [
+          { usuario_id: DIEGO, nombre: "Diego", apellido: "Rocha", zona_id: ZONA_DE_CIUDAD_QUITADA, zona_nombre: "Zona vieja", suspendido: false, email: "diego@example.com", estado: "ACTIVA" },
+          { usuario_id: ANA, nombre: "Ana", apellido: "Martínez", zona_id: ZONA_RADIAL, zona_nombre: "Paso de la Arena", suspendido: false, email: "ana@example.com", estado: "ACTIVA" },
+        ],
+      });
+
+      const [montevideo, lasPiedras] = (await crearFuenteZonasRpc(cliente).obtenerZonas())?.ciudades ?? [];
+
+      // Diego: su zona ya no existe en ninguna ciudad de la campaña, así que figura sin zona en las dos. Ana sigue solo donde está su zona.
+      expect(montevideo.colportores.map((c) => [c.id, c.zonaId, c.zonaNombre])).toEqual([
+        [DIEGO, null, null],
+        [ANA, ZONA_RADIAL, "Paso de la Arena"],
+      ]);
+      expect(lasPiedras.colportores.map((c) => [c.id, c.zonaId, c.zonaNombre])).toEqual([[DIEGO, null, null]]);
     });
 
     it("al agregar una ciudad, la nueva lista a los sin zona y no a quien ya trabaja en otra ciudad", async () => {
@@ -1193,10 +1212,23 @@ describe("fuente de la vista 24 contra las RPC", () => {
         },
       });
       expect(llamarRpc).toHaveBeenCalledWith("agregar_ciudad_a_campania", { p_campania_id: CAMPANIA, p_ciudad_id: LAS_PIEDRAS_CATALOGO });
-      // Solo lee las zonas de la ciudad nueva, no las de toda la campaña.
-      expect(llamarRpc.mock.calls.filter(([nombre]) => nombre === "zonas_de_ciudad")).toEqual([
-        ["zonas_de_ciudad", { p_campania_id: CAMPANIA, p_campania_ciudad_id: LAS_PIEDRAS }],
-      ]);
+      // Devuelve solo la ciudad nueva, pero lee las zonas de las ciudades vivas: así sabe si la zona de cada inscripto existe todavía.
+      expect(llamarRpc.mock.calls.filter(([nombre]) => nombre === "zonas_de_ciudad").map(([, a]) => (a as Record<string, unknown>).p_campania_ciudad_id).sort()).toEqual([LAS_PIEDRAS, MVD].sort());
+    });
+
+    it("la zona de una ciudad que ya no está en la campaña cuenta como sin zona también en la ciudad que se acaba de agregar", async () => {
+      const ZONA_DE_CIUDAD_QUITADA = "99999999-9999-4999-8999-999999999999";
+      const { cliente } = lecturas({
+        agregar_ciudad_a_campania: filaAgregada,
+        colportores_de_campania: [
+          { usuario_id: DIEGO, nombre: "Diego", apellido: "Rocha", zona_id: ZONA_DE_CIUDAD_QUITADA, zona_nombre: "Zona vieja", suspendido: false, email: "diego@example.com", estado: "ACTIVA" },
+        ],
+        zonas_de_ciudad: () => [],
+      });
+
+      const resultado = await crearFuenteZonasRpc(cliente).agregarCiudad(CAMPANIA, LAS_PIEDRAS_CATALOGO);
+
+      expect(resultado).toMatchObject({ ok: true, ciudad: { colportores: [expect.objectContaining({ id: DIEGO, zonaId: null, zonaNombre: null })] } });
     });
 
     it.each([
