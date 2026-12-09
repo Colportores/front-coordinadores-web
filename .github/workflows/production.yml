@@ -226,7 +226,11 @@ jobs:
           echo "deployment=${url}" >> "$GITHUB_OUTPUT"
           if [ -n "$PRODUCTION_DOMAIN" ]; then
             # El dominio tiene que estar agregado al proyecto en Vercel (Settings → Domains).
-            vercel alias set "$url" "$PRODUCTION_DOMAIN" --token="$VERCEL_TOKEN"
+            # Con el token de alcance al proyecto el CLI deja el alias puesto («Aliased») y después sale con
+            # «Error: User not found.» al consultar al usuario. No se corta acá: la prueba de humo de abajo comprueba
+            # que el dominio sirva la versión desplegada, y ella sí corta si el alias no quedó.
+            vercel alias set "$url" "$PRODUCTION_DOMAIN" --token="$VERCEL_TOKEN" \
+              || echo "::warning title=Production::vercel alias set salió con error; la prueba de humo comprueba si el alias quedó puesto."
             url="https://${PRODUCTION_DOMAIN}"
           fi
           echo "url=${url}" >> "$GITHUB_OUTPUT"
