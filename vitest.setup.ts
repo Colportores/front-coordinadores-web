@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_MODO_DEV", undefined);
   vi.stubEnv("NEXT_PUBLIC_PESTANA_STOCK", undefined);
   vi.stubEnv("NEXT_PUBLIC_PESTANA_CUENTAS", undefined);
+  vi.stubEnv("NEXT_PUBLIC_PEDIDOS_STOCK", undefined);
   vi.stubEnv("NEXT_PUBLIC_EQUIPO_BECAS", undefined);
   vi.stubEnv("NEXT_PUBLIC_DEPLOY_PAGES", undefined);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", undefined);
