@@ -156,8 +156,23 @@ export interface BecaDeColportor {
   apuntaA: TipoDeBeca | null;
   /** La meta que tiene hoy (copia de la de su carrera al asignar el tipo, S50); `null` sin carrera o sin tipo. */
   meta: MetaDeBeca | null;
-  /** Lo que lleva: libros bonificables y compra a la CES (solo de productos bonificables). */
+  /**
+   * Lo que lleva: libros y compra a la CES (solo de productos bonificables). Con `librosFaltantes` los libros son los de la meta
+   * menos los que faltan (el mismo cálculo del monto, hasta la meta); sin él, los libros bonificables que cuenta la base.
+   */
   avance: MetaDeBeca;
+  /**
+   * Los libros que le faltan para su meta, calculados por la base al consultar (backend-supabase#369, 0227):
+   * `CEIL((meta_monto_ces − compra_ces) ÷ valor del combo Pamplona a precio de compra)`, 0 si ya alcanzó el monto de la meta. La
+   * beca la sigue decidiendo el monto. Ausente: una base sin la 0227 (se usa la cuenta de siempre); `null`: no tiene beca.
+   */
+  librosFaltantes?: number | null;
+  /**
+   * Los libros de beca que cubre lo comprado a la CES, con o sin beca asignada (backend-supabase#374): `FLOOR(compra_ces ÷ valor del
+   * combo Pamplona a precio de compra)`, la misma cuenta de la meta. Es lo que dice la fila «lograda» (sin beca y con una meta alcanzada).
+   * Ausente: una base sin esa columna; `null`: la base no tiene el valor del combo. En los dos casos la fila no muestra cifra de libros.
+   */
+  librosDeLaCompra?: number | null;
   /**
    * La mayor meta que ya alcanzó (HU-BEC-002), la marca que guarda el servidor: sigue aunque el tipo pase a «Sin beca»
    * («Logro beca», Cristian 27/10: lo alcanzado no se pierde). Ausente o `null`: no alcanzó ninguna.

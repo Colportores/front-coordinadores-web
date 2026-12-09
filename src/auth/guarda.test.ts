@@ -29,6 +29,13 @@ describe("destinoSeguro", () => {
     }
   });
 
+  it("tampoco vuelve a «Cambiá tu contraseña»: al guardar se entra a Inicio, no se vuelve ahí", () => {
+    for (const ruta of ["/cambiar-contrasena", "/cambiar-contrasena/salir", "/cambiar-contrasena?x=1"]) {
+      expect(destinoSeguro(ruta), ruta).toBe("/inicio");
+    }
+    expect(destinoSeguro("/cambiar-contrasenas")).toBe("/cambiar-contrasenas");
+  });
+
   it("un camino que al normalizarse queda como `//sitio.malo` tampoco pasa (redirección abierta)", () => {
     for (const malo of ["/.//sitio.malo", "/..//sitio.malo", "/%2e//sitio.malo", "/%2E%2E//sitio.malo", "/././/sitio.malo", "/a/..//sitio.malo", "/.//sitio.malo?x=1"]) {
       expect(destinoSeguro(malo), malo).toBe("/inicio");

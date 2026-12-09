@@ -111,7 +111,7 @@ export async function abrirEnlace(
  * El tope de bcrypt: GoTrue contesta 400 `validation_failed` con un texto fijo («Password cannot be longer than 72 characters»,
  * sin datos de la cuenta), así que se distingue de los demás `validation_failed` por el mensaje, como hace el celular.
  */
-function esRechazoPorLargo(error: AuthError): boolean {
+export function esRechazoPorLargo(error: AuthError): boolean {
   return error.status === 400 && error.code === "validation_failed" && /password cannot be longer/i.test(error.message);
 }
 

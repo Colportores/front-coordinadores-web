@@ -91,6 +91,7 @@ describe("QA #117 · «Logro beca»", () => {
     meta: null,
     avance: { libros: 130, monto: 195000 },
     alcanzada: "media",
+    librosDeLaCompra: 130,
   };
 
   it("alcanzó la media: «Media alcanzada», «Apunta a» dice «Sin beca» y la fila dice «alcanzó la media beca»", async () => {
@@ -99,15 +100,15 @@ describe("QA #117 · «Logro beca»", () => {
 
     const diego = within(fila(/^Diego Pérez/));
     expect(diego.getByText("Media alcanzada")).toBeInTheDocument();
-    expect(diego.getByText("130 libros vendidos · alcanzó la media beca")).toBeInTheDocument();
+    expect(diego.getByText("130 libros · alcanzó la media beca")).toBeInTheDocument();
     expect(sinBeca("Diego Pérez")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("con un solo libro vendido el texto va en singular", async () => {
-    const { usuario } = mostrar(conDiego({ ...MEDIA_ALCANZADA, avance: { libros: 1, monto: 1500 } }));
+  it("con un solo libro el texto va en singular", async () => {
+    const { usuario } = mostrar(conDiego({ ...MEDIA_ALCANZADA, avance: { libros: 1, monto: 1500 }, librosDeLaCompra: 1 }));
     await irA(usuario, "Becas");
 
-    expect(within(fila(/^Diego Pérez/)).getByText("1 libro vendido · alcanzó la media beca")).toBeInTheDocument();
+    expect(within(fila(/^Diego Pérez/)).getByText("1 libro · alcanzó la media beca")).toBeInTheDocument();
   });
 
   it("alcanzó la media pero apunta a la completa: el estado sigue en «Media alcanzada» y la barra mide la completa", async () => {
@@ -147,7 +148,7 @@ describe("QA #117 · «Logro beca»", () => {
     await irA(usuario, "Becas");
 
     await usuario.click(sinBeca("Diego Pérez"));
-    await within(fila(/^Diego Pérez/)).findByText("130 libros vendidos · alcanzó la media beca");
+    await within(fila(/^Diego Pérez/)).findByText("130 libros · alcanzó la media beca");
 
     expect(sinBeca("Diego Pérez")).toHaveFocus();
   });
@@ -324,13 +325,13 @@ describe("QA #117 · «Carrera corr»", () => {
   });
 
   it("corregida y ya alcanzada a la vez: se ven las dos cosas y la tabla sigue accesible", async () => {
-    const datos = corregida({ apuntaA: null, meta: null, alcanzada: "completa", avance: { libros: 210, monto: 300000 } });
+    const datos = corregida({ apuntaA: null, meta: null, alcanzada: "completa", avance: { libros: 210, monto: 300000 }, librosDeLaCompra: 210 });
     const { usuario, container } = mostrar(datos);
     await irA(usuario, "Becas");
 
     const emiliano = within(fila(/^Emiliano Sosa/));
     expect(emiliano.getByText("Carrera corregida: meta de Teología")).toBeInTheDocument();
-    expect(emiliano.getByText("210 libros vendidos · alcanzó la beca completa")).toBeInTheDocument();
+    expect(emiliano.getByText("210 libros · alcanzó la beca completa")).toBeInTheDocument();
     const resultado = await axe.run(container, {
       rules: { "color-contrast": { enabled: false } },
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa", "best-practice"] },

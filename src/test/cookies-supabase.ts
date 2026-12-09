@@ -45,6 +45,8 @@ export interface ServidorSupabase {
   tieneRol: Contestacion;
   estadoCuenta: Contestacion;
   usuario: Contestacion;
+  /** La RPC `debe_cambiar_contrasena()` (backend-supabase#370): un booleano. */
+  marcaDeContrasena: Contestacion;
 }
 
 /** Prende un Supabase falso como `fetch` global (lo restaura `vi.unstubAllGlobals`/`restoreMocks`). */
@@ -56,6 +58,7 @@ export function prenderSupabaseFalso(cambios: Partial<ServidorSupabase> = {}) {
     tieneRol: () => json(true),
     estadoCuenta: () => json("ACTIVA"),
     usuario: () => json({ id: "u-1", email: "coordinador@example.com", aud: "authenticated", role: "authenticated" }),
+    marcaDeContrasena: () => json(false),
     ...cambios,
   };
   const llamadas: LlamadaFalsa[] = [];
@@ -82,6 +85,8 @@ export function prenderSupabaseFalso(cambios: Partial<ServidorSupabase> = {}) {
         return servidor.tieneRol(llamada);
       case "/rest/v1/rpc/estado_cuenta":
         return servidor.estadoCuenta(llamada);
+      case "/rest/v1/rpc/debe_cambiar_contrasena":
+        return servidor.marcaDeContrasena(llamada);
       default:
         throw new Error(`Ruta no prevista en el test: ${url.pathname}`);
     }

@@ -22,7 +22,7 @@ const DIEGO_COMPLETA: BecaDeColportor = {
   avance: { libros: 250, monto: 375000 },
 };
 /** Como lo devuelve la base tras pasarlo a «Sin beca»: sin meta, con la marca de lo alcanzado. */
-const DIEGO_SIN_BECA: BecaDeColportor = { ...DIEGO_COMPLETA, apuntaA: null, meta: null, alcanzada: "completa" };
+const DIEGO_SIN_BECA: BecaDeColportor = { ...DIEGO_COMPLETA, apuntaA: null, meta: null, alcanzada: "completa", librosDeLaCompra: 142 };
 const DIEGO_MEDIA: BecaDeColportor = { ...DIEGO_COMPLETA, apuntaA: "media", meta: { libros: 120, monto: 180000 }, alcanzada: "completa" };
 
 function conDiferido<T>() {
@@ -89,12 +89,22 @@ describe("«Logro beca»: pasar a «Sin beca» a quien ya alcanzó una meta", ()
 
     expect(acciones.asignarTipoDeBeca).toHaveBeenCalledWith("diego", null);
     const diego = within(fila(/^Diego Pérez/));
-    expect(await diego.findByText("250 libros vendidos · alcanzó la beca completa")).toBeInTheDocument();
+    expect(await diego.findByText("142 libros · alcanzó la beca completa")).toBeInTheDocument();
     expect(diego.getByText("Completa alcanzada")).toBeInTheDocument();
     expect(sinBeca("Diego Pérez")).toHaveAttribute("aria-pressed", "true");
     expect(apuntarA("Diego Pérez", "completa")).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("status")).toHaveTextContent("Diego Pérez quedó sin beca: ya no tiene meta, pero conserva la beca completa alcanzada.");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sin el dato de libros de la compra (null), la fila dice solo «alcanzó la beca completa», sin cifra ni «vendidos»", async () => {
+    const { usuario } = mostrar(datosConDiego({}, { ...DIEGO_SIN_BECA, librosDeLaCompra: null }));
+    await irA(usuario, "Becas");
+
+    const diego = within(fila(/^Diego Pérez/));
+    expect(diego.getByText("alcanzó la beca completa")).toBeInTheDocument();
+    expect(diego.queryByText(/vendido/)).not.toBeInTheDocument();
+    expect(diego.getByText("Completa alcanzada")).toBeInTheDocument();
   });
 
   it("con «Ver avance en» compra a la CES, lo vendido se ve en pesos", async () => {
@@ -141,7 +151,7 @@ describe("«Logro beca»: pasar a «Sin beca» a quien ya alcanzó una meta", ()
     await usuario.click(sinBeca("Diego Pérez"));
 
     expect(acciones.asignarTipoDeBeca).toHaveBeenCalledTimes(2);
-    expect(await within(fila(/^Diego Pérez/)).findByText("250 libros vendidos · alcanzó la beca completa")).toBeInTheDocument();
+    expect(await within(fila(/^Diego Pérez/)).findByText("142 libros · alcanzó la beca completa")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -181,7 +191,7 @@ describe("«Logro beca»: pasar a «Sin beca» a quien ya alcanzó una meta", ()
     const { usuario } = mostrar(datosConDiego());
     await irA(usuario, "Becas");
     await usuario.click(sinBeca("Diego Pérez"));
-    await within(fila(/^Diego Pérez/)).findByText("250 libros vendidos · alcanzó la beca completa");
+    await within(fila(/^Diego Pérez/)).findByText("142 libros · alcanzó la beca completa");
 
     await irA(usuario, "Zonas");
     await irA(usuario, "Becas");
