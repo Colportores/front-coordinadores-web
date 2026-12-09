@@ -167,6 +167,17 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
+      # Stock y Cuentas todavía no están conectadas (V2): en producción tienen que quedar ocultas. Si el proyecto de Vercel las
+      # trae prendidas (`vercel pull` las baja al archivo que lee `vercel build`), se sacan del archivo y el build las fuerza en 0
+      # (ver el paso de build). Queda un aviso para que se borren también en Vercel (Settings → Environment Variables → Production).
+      - name: Pestañas sin conectar apagadas (Stock y Cuentas)
+        run: |
+          archivo=.vercel/.env.production.local
+          if grep -Eq '^(export )?NEXT_PUBLIC_PESTANA_(STOCK|CUENTAS)=' "$archivo"; then
+            echo "::warning title=Production::el proyecto de Vercel trae NEXT_PUBLIC_PESTANA_STOCK / NEXT_PUBLIC_PESTANA_CUENTAS: se ignoran y el build las fuerza en 0. Conviene borrarlas en Vercel."
+            sed -i -E '/^(export )?NEXT_PUBLIC_PESTANA_(STOCK|CUENTAS)=/d' "$archivo"
+          fi
+
       # Antes de compilar: sin datos simulados, sin modo dev, sin el Supabase de desarrollo, y sin una conexión distinta en el
       # proyecto de Vercel (la fuente de verdad es este environment). Mensajes con nombres, nunca valores.
       - name: Guardas del entorno de producción
@@ -188,6 +199,8 @@ jobs:
           PANEL_EXIGIR_SUPABASE: "1"
           NEXT_PUBLIC_MODO_DEV: "0"
           PANEL_DATOS_SIMULADOS: "0"
+          NEXT_PUBLIC_PESTANA_STOCK: "0"
+          NEXT_PUBLIC_PESTANA_CUENTAS: "0"
           # El commit del checkout (el del tag), no el de la corrida: en un redespliegue de un tag viejo son distintos.
           NEXT_PUBLIC_APP_COMMIT: ${{ steps.version.outputs.commit }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
@@ -213,7 +226,11 @@ jobs:
           echo "deployment=${url}" >> "$GITHUB_OUTPUT"
           if [ -n "$PRODUCTION_DOMAIN" ]; then
             # El dominio tiene que estar agregado al proyecto en Vercel (Settings → Domains).
-            vercel alias set "$url" "$PRODUCTION_DOMAIN" --token="$VERCEL_TOKEN"
+            # Con el token de alcance al proyecto el CLI deja el alias puesto («Aliased») y después sale con
+            # «Error: User not found.» al consultar al usuario. No se corta acá: la prueba de humo de abajo comprueba
+            # que el dominio sirva la versión desplegada, y ella sí corta si el alias no quedó.
+            vercel alias set "$url" "$PRODUCTION_DOMAIN" --token="$VERCEL_TOKEN" \
+              || echo "::warning title=Production::vercel alias set salió con error; la prueba de humo comprueba si el alias quedó puesto."
             url="https://${PRODUCTION_DOMAIN}"
           fi
           echo "url=${url}" >> "$GITHUB_OUTPUT"
