@@ -250,6 +250,34 @@ describe("proxy: la guarda de rutas (issue #18, vista 38)", () => {
       expect(destino(sinSesion)).toBe("http://localhost:3000/acceso?siguiente=%2Fstock");
     });
 
+    it("con la fuente real, solo /stock/pedidos (vista 35) se abre en producción: el resto de Stock sigue cortado (#270)", async () => {
+      prenderLogin();
+      fijarFlags({ modoDev: false });
+      const navegador = await conSesion();
+      prenderSupabaseFalso();
+      const reescritura = async (ruta: string) => {
+        const respuesta = await proxy(pedido(ruta, { cookies: navegador }));
+        const destinoDeReescritura = respuesta.headers.get("x-middleware-rewrite");
+        return destinoDeReescritura ? new URL(destinoDeReescritura).pathname : null;
+      };
+
+      for (const ruta of ["/stock/pedidos", "/stock/pedidos/algo"]) expect(await reescritura(ruta), ruta).toBeNull();
+      for (const ruta of ["/stock", "/stock/precios", "/stock/pedidosx", "/stock.rsc", "/cuentas", "/cuentas/pedidos"]) {
+        expect(await reescritura(ruta), ruta).toBe(RUTA_NO_DISPONIBLE);
+      }
+    });
+
+    it("NEXT_PUBLIC_PEDIDOS_STOCK=0 cierra también /stock/pedidos (#270)", async () => {
+      prenderLogin();
+      fijarFlags({ modoDev: false });
+      vi.stubEnv("NEXT_PUBLIC_PEDIDOS_STOCK", "0");
+      const navegador = await conSesion();
+      prenderSupabaseFalso();
+
+      const respuesta = await proxy(pedido("/stock/pedidos", { cookies: navegador }));
+      expect(new URL(respuesta.headers.get("x-middleware-rewrite")!).pathname).toBe(RUTA_NO_DISPONIBLE);
+    });
+
     it("una cabecera «sin marco» que mande el cliente en otra pantalla se descarta", async () => {
       prenderLogin();
       const navegador = await conSesion();
