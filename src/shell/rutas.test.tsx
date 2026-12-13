@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import LayoutCuentas from "@/app/cuentas/layout";
 import Raiz from "@/app/page";
 import LayoutStock from "@/app/stock/layout";
-import { LayoutPestanaConFlag } from "@/shell/LayoutPestanaConFlag";
+import LayoutPrecios from "@/app/stock/precios/layout";
+import { exigirPestanaVisible, LayoutPestanaConFlag } from "@/shell/LayoutPestanaConFlag";
 import { fijarFlags } from "@/test/flags";
 
 const navegacion = vi.hoisted(() => ({
@@ -35,9 +36,20 @@ describe("rutas del shell", () => {
     const hijos = <p>contenido</p>;
     const params = Promise.resolve({});
 
-    it("sus layouts pasan por el flag de su pestaña", () => {
-      expect(LayoutStock({ children: hijos, params }).props).toMatchObject({ pestana: "stock" });
+    it("los layouts de Cuentas y de /stock/precios pasan por el flag de su pestaña", () => {
+      expect(LayoutPrecios({ children: hijos }).props).toMatchObject({ pestana: "stock" });
       expect(LayoutCuentas({ children: hijos, params }).props).toMatchObject({ pestana: "cuentas" });
+    });
+
+    it("el layout de /stock no corta nada: /stock/pedidos se abre con Stock oculta (#270) y /stock lleva su propia barrera", async () => {
+      expect(LayoutStock({ children: hijos })).toBe(hijos);
+      fijarFlags({ modoDev: false });
+      await expect(exigirPestanaVisible("stock")).rejects.toThrow("NOT_FOUND");
+      expect(servidor.connection).toHaveBeenCalledTimes(1);
+      servidor.connection.mockClear();
+      fijarFlags({ modoDev: true });
+      await expect(exigirPestanaVisible("stock")).resolves.toBeUndefined();
+      expect(servidor.connection).not.toHaveBeenCalled();
     });
 
     it("responden 404 fuera del modo dev, y la ruta no se prerenderiza", async () => {

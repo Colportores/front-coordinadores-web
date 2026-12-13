@@ -1,4 +1,5 @@
 import { modoDeAcceso } from "@/auth/modo";
+import { leerBandera } from "@/config/flags";
 import { leerConfigSupabase } from "@/datos/supabase/config";
 
 /**
@@ -19,4 +20,12 @@ export function fuenteDePedidos(): FuenteDePedidos {
 /** La 35 guarda de verdad: lee y decide contra Supabase. */
 export function pedidosConectada(): boolean {
   return fuenteDePedidos() !== "simulada";
+}
+
+/**
+ * Si `/stock/pedidos` (vista 35) se abre aunque la pestaña Stock esté oculta (staging y producción, #270). Solo con la fuente
+ * real (`sesion` o `puente`): sin conexión sería la simulada y la ruta sigue oculta. `NEXT_PUBLIC_PEDIDOS_STOCK=0` la apaga.
+ */
+export function pedidosDeStockAbiertos(): boolean {
+  return pedidosConectada() && (leerBandera(process.env.NEXT_PUBLIC_PEDIDOS_STOCK) ?? true);
 }

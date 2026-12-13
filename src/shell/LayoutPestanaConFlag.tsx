@@ -21,3 +21,14 @@ export async function LayoutPestanaConFlag({ pestana, children }: { pestana: Pes
   }
   return children;
 }
+
+/**
+ * La misma segunda barrera para una página suelta que no puede llevar un layout propio (`/stock` a secas): con el flag
+ * apagado saca la ruta del prerender y responde «no encontrada».
+ */
+export async function exigirPestanaVisible(pestana: Pestana): Promise<void> {
+  if (!pestanaVisible(pestana)) {
+    await connection();
+    notFound();
+  }
+}

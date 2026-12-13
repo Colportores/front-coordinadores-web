@@ -1,8 +1,9 @@
-import { LayoutPestanaConFlag } from "@/shell/LayoutPestanaConFlag";
+import type { ReactNode } from "react";
 
-// Archivo del shell (no de la pestaña). El corte principal lo hace src/proxy.ts
-// antes de renderizar; esto es una segunda barrera (con el flag apagado, la ruta no se prerenderiza:
-// ver LayoutPestanaConFlag).
-export default function LayoutStock({ children }: LayoutProps<"/stock">) {
-  return <LayoutPestanaConFlag pestana="stock">{children}</LayoutPestanaConFlag>;
+// Archivo del shell (no de la pestaña). La pestaña Stock está oculta en staging y producción, pero «Pedidos y transferencias»
+// (`/stock/pedidos`, vista 35) está conectada a Supabase y se deja abrir (#270): por eso este layout no corta nada. Cada ruta
+// de Stock lleva su barrera: `/stock` en su página, `/stock/precios` en su layout, y el proxy (src/proxy.ts) corta todo lo que
+// no sea `/stock/pedidos` antes de renderizar.
+export default function LayoutStock({ children }: { children: ReactNode }) {
+  return children;
 }

@@ -1,11 +1,12 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import PestanaStock from "@/app/stock/page";
 import { fuenteStock } from "@/datos/stock";
 import type * as ModuloStock from "@/datos/stock";
 import { crearDatosDeStockSimulados } from "@/datos/stock/simulado";
 import { ProveedorModoDev } from "@/dev/ProveedorModoDev";
+import { fijarFlags } from "@/test/flags";
 
 vi.mock("@/datos/stock", async (importOriginal) => {
   const original = await importOriginal<typeof ModuloStock>();
@@ -15,6 +16,9 @@ vi.mock("@/datos/stock", async (importOriginal) => {
 const obtenerStock = vi.mocked(fuenteStock.obtenerStock);
 
 describe("PestanaStock", () => {
+  // La pestaña Stock solo se ve en modo dev: fuera de él la página responde «no encontrada» (#270).
+  beforeEach(() => fijarFlags({ modoDev: true }));
+
   it("arma la vista 34 con el stock de la fuente", async () => {
     obtenerStock.mockResolvedValue(crearDatosDeStockSimulados());
 

@@ -8,6 +8,7 @@ import { marcaDeRechazo, type MotivoDeRechazo } from "@/auth/sesion-vencida";
 import { crearSupabaseDeProxy } from "@/auth/supabase-proxy";
 import { CABECERA_TERMINOS_PENDIENTES, marcaDeTerminosPendientes, verificarTerminos } from "@/auth/terminos";
 import { pestanaVisible, type Pestana } from "@/config/flags";
+import { pedidosDeStockAbiertos } from "@/datos/stock/pedidos/conexion";
 import { configPublicaSupabase } from "@/datos/supabase/config-publica";
 
 /** Ruta que no existe: reescribir hacia ella devuelve la página 404 del panel. */
@@ -19,6 +20,13 @@ function pestanaDeRuta(ruta: string): Pestana | undefined {
   return PESTANAS_CON_FLAG.find((p) => ruta === `/${p}` || ruta.startsWith(`/${p}/`) || ruta.startsWith(`/${p}.`));
 }
 
+const RUTA_PEDIDOS_DE_STOCK = "/stock/pedidos";
+
+/** `/stock/pedidos` y lo que cuelga de ella (también donde se llaman sus server actions). */
+function esPedidosDeStock(ruta: string): boolean {
+  return ruta === RUTA_PEDIDOS_DE_STOCK || ruta.startsWith(`${RUTA_PEDIDOS_DE_STOCK}/`);
+}
+
 /**
  * Pestañas con flag apagado (Stock y Cuentas en staging y producción): la
  * petición se corta ANTES de renderizar. Un `notFound()` en el layout no
@@ -28,6 +36,8 @@ function pestanaDeRuta(ruta: string): Pestana | undefined {
 function cortarPestanaSinFlag(request: NextRequest, cabeceras?: Headers): NextResponse | null {
   const pestana = pestanaDeRuta(request.nextUrl.pathname);
   if (!pestana || pestanaVisible(pestana)) return null;
+  // «Pedidos y transferencias» (vista 35) está conectada y se abre aunque Stock esté oculta (#270); el resto de Stock sigue cortado.
+  if (pestana === "stock" && esPedidosDeStock(request.nextUrl.pathname) && pedidosDeStockAbiertos()) return null;
   return NextResponse.rewrite(new URL(RUTA_NO_DISPONIBLE, request.url), cabeceras ? { request: { headers: cabeceras } } : undefined);
 }
 
