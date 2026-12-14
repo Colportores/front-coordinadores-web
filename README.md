@@ -194,4 +194,4 @@ docker compose -f compose.dev.yml run --rm -e NEXT_PUBLIC_SUPABASE_URL -e NEXT_P
 
 ## Licencia
 
-Uso propio — todos los derechos reservados. Ver [LICENSE](./LICENSE).
+© 2026 Cristian Leonel Osorio. Todos los derechos reservados. Ver [LICENSE](./LICENSE).
